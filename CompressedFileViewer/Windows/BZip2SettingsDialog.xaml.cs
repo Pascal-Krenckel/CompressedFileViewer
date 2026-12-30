@@ -46,7 +46,7 @@ public partial class BZip2SettingsDialog : Window, ISettingsDialog
 
     private void Button_Click(object sender, RoutedEventArgs e)
     {
-        int comprLevel = int.Parse(txtComprLevel.Text);
+        if (!NumberInput.TryRead(txtComprLevel, "Compression level", 0, 9, out int comprLevel)) return;
         settings!.Extensions.Clear();
         settings.Extensions.AddRange(lstSuffix.Items.Cast<string>());
         settings.CompressionLevel = comprLevel;

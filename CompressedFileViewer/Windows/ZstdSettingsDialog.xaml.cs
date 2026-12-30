@@ -47,8 +47,8 @@ public partial class ZstdSettingsDialog : Window, ISettingsDialog
 
     private void Button_Click(object sender, RoutedEventArgs e)
     {
-        int comprLevel = int.Parse(txtComprLevel.Text);
-        int bufferSize = int.Parse(txtBufferSize.Text);
+        if (!NumberInput.TryRead(txtComprLevel, "Compression level", 1, 22, out int comprLevel)) return;
+        if (!NumberInput.TryRead(txtBufferSize, "Buffer size", 1, 1024 * 1024 * 1024, out int bufferSize)) return;
         settings!.Extensions.Clear();
         settings.Extensions.AddRange(lstSuffix.Items.Cast<string>());
         settings.CompressionLevel = comprLevel;

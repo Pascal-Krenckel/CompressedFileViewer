@@ -145,7 +145,6 @@ public class Preferences(bool decompressAll)
     {
         XmlSerializer serializer = new(typeof(Preferences));
         Preferences pref = (Preferences)serializer.Deserialize(from)!;
-        pref.Version = Preferences.VERSION;
         if (pref.Version < 1)
         {
             pref.BZip2Settings = Default.BZip2Settings;
@@ -164,6 +163,7 @@ public class Preferences(bool decompressAll)
             pref.BrotliSettings = Default.BrotliSettings;
         }
 
+        pref.Version = Preferences.VERSION;
         return pref;
     }
 
@@ -197,7 +197,6 @@ public class Preferences(bool decompressAll)
     public static Preferences Deserialize(Stream from)
     {
         Preferences pref = System.Text.Json.JsonSerializer.Deserialize<Preferences>(from, JSON_SERIALIZER_OPTIONS)!;
-        pref.Version = Preferences.VERSION;
         if (pref.Version < 1)
         {
             pref.BZip2Settings = Default.BZip2Settings;
@@ -216,6 +215,7 @@ public class Preferences(bool decompressAll)
             pref.BrotliSettings = Default.BrotliSettings;
         }
 
+        pref.Version = Preferences.VERSION;
         return pref;
     }
 

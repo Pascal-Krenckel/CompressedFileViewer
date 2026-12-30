@@ -7,12 +7,13 @@ public class XZSettings : CompressionSettings
 {
     public static readonly string ALGORITHM_NAME = "xz";
     private static bool isSupported = true;
+    private static bool isInitialized;
 
     public override string AlgorithmName => ALGORITHM_NAME;
 
     public int BufferSize { get; set; } = 1024 * 1024;
 
-    public LzmaCheck ChecksumType { get; set; }
+    public LzmaCheck ChecksumType { get; set; } = LzmaCheck.Crc64;
 
     public bool ExtremeFlag { get; set; } = false;
 
@@ -48,6 +49,7 @@ public class XZSettings : CompressionSettings
 
     public override void Initialize()
     {
+        if (isInitialized) return; // liblzma can only be loaded once
         try
         {
             string currentDir = System.IO.Path.GetDirectoryName( System.Reflection.Assembly.GetExecutingAssembly().Location)!;
@@ -68,6 +70,7 @@ public class XZSettings : CompressionSettings
             XZInit.GlobalInit(libPath);
             Logging.Log("Finished loading liblzma.dll", $"Version: {XZInit.VersionString()}");
             isSupported = true;
+            isInitialized = true;
         }
         catch (Exception ex)
         {
