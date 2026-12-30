@@ -1,161 +1,155 @@
-﻿<Window x:Class="CompressedFileViewer.Windows.SettingsDialog"
+﻿<local:DialogWindow x:Class="CompressedFileViewer.Windows.SettingsDialog"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:CompressedFileViewer.Windows"
-        mc:Ignorable="d" WindowStyle="ToolWindow" ResizeMode="NoResize"
-        Title="SettingsDialog" Width="725" Height="607">
-    <Grid>
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition/>
-            <ColumnDefinition/>
-            <ColumnDefinition/>
-        </Grid.ColumnDefinitions>
-        <CheckBox Grid.ColumnSpan="3" Name="chk_decompressAll" Content="Try to decompress all files" Height="18" VerticalAlignment="Top" Margin="10,10,10,0">
-            <CheckBox.ToolTip>
-                <TextBlock Text="If set, all files will be decompressed regardless of the file extension. (like .gz)" />
-            </CheckBox.ToolTip>
-        </CheckBox>
-        <CheckBox Margin="10,45,10,0" Name="chk_updateStatusBar" Content="Show compression name in status bar" Grid.ColumnSpan="3" VerticalAlignment="Top">
-            <CheckBox.ToolTip>
-                <TextBlock>
-                    If true, the status bar will show the algorithm name and the encoding instead just the encoding. <LineBreak />
-                    If false, the plugin will not change the statusbar.
-                </TextBlock>
-            </CheckBox.ToolTip>
-        </CheckBox>
-        <TextBlock Grid.ColumnSpan="3" Text="Compression Algorithms" Margin="10,70,10,0" Height="19" VerticalAlignment="Top" />
-        <ListView Grid.ColumnSpan="3" Margin="10,90,10,103" Name="lstAlg" SelectionMode="Single">
-            <ListView.ToolTip>
-                <TextBlock>
-                        You must restart Npp to update the menu commands. <LineBreak/>
-                        Disabled algorithms will not be used.<LineBreak />
-                        Enabled algorithms will be used for files with matching extension or for explicitly selected files (by using the menu). <LineBreak />
-                        If 'Try decompress all' is checked, files whose extension does not match an enabled algorithm will still be decompressed if possible, but only active algorithms are tried. <LineBreak/>
-                        Using the toolbar icon or 'Toggle Compression' will switch through all active algorithms including the compression based on the extension even if not active.
-                </TextBlock>
-            </ListView.ToolTip>
-            <ListView.ItemContainerStyle>
-                <Style>
-                    <Style.Triggers>
-                        <DataTrigger  Binding="{Binding IsSupported}" Value="False">
-                            <Setter Property="Control.IsEnabled" Value="False" />
-                        </DataTrigger>
-                    </Style.Triggers>
-                </Style>
-            </ListView.ItemContainerStyle>
-            <ListView.View>
-                <GridView AllowsColumnReorder="False">
-                    <GridViewColumn Header="Is Enabled" Width="Auto">
-                        <GridViewColumn.CellTemplate>
+        mc:Ignorable="d"
+        Title="CompressedFileViewer settings" Width="540" ResizeMode="NoResize" SizeToContent="Height">
+    <StackPanel Margin="16">
+        <TextBlock Text="General" Style="{StaticResource Heading}"/>
+        <CheckBox Name="chk_decompressAll" Content="Try to decompress all files" ToolTip="If set, all files will be decompressed regardless of the file extension (like .gz)."/>
+        <TextBlock Text="Also opens compressed files that have a different file extension." Style="{StaticResource Hint}" Margin="24,2,0,10"/>
+        <CheckBox Name="chk_updateStatusBar" Content="Show the compression in the status bar" ToolTip="If not set, the plugin will not change the status bar."/>
+        <TextBlock Text="Shows the algorithm next to the encoding, for example gzip/UTF-8." Style="{StaticResource Hint}" Margin="24,2,0,0"/>
+
+        <TextBlock Text="Compression algorithms" Style="{StaticResource Heading}" Margin="0,20,0,8"/>
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <Border BorderBrush="{DynamicResource EdgeBrush}" BorderThickness="1" CornerRadius="3" Background="{DynamicResource InputBrush}">
+                <StackPanel>
+                    <Border BorderBrush="{DynamicResource EdgeBrush}" BorderThickness="0,0,0,1" Padding="11,6">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition/>
+                                <ColumnDefinition Width="80"/>
+                                <ColumnDefinition Width="80"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Algorithm" Style="{StaticResource Hint}"/>
+                            <TextBlock Grid.Column="1" Text="Enabled" Style="{StaticResource Hint}" HorizontalAlignment="Center"/>
+                            <TextBlock Grid.Column="2" Text="Active" Style="{StaticResource Hint}" HorizontalAlignment="Center"/>
+                        </Grid>
+                    </Border>
+                    <ListBox Name="lstAlg" SelectionMode="Single" BorderBrush="Transparent" Background="Transparent">
+                        <ListBox.ItemContainerStyle>
+                            <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                                <Setter Property="AutomationProperties.Name" Value="{Binding Name}"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsSupported}" Value="False">
+                                        <Setter Property="IsEnabled" Value="False"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </ListBox.ItemContainerStyle>
+                        <ListBox.ItemTemplate>
                             <DataTemplate DataType="local:AlgEntry">
-                                <CheckBox IsChecked="{Binding IsEnabled}">
-                                    <CheckBox.ToolTip>
-                                        Enable or disable a compression algorithm. You need to restart Notepad++ to update the toolbar.
-                                    </CheckBox.ToolTip>
-                                    <CheckBox.Style>
-                                        <Style>
-                                            <Style.Triggers>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition/>
+                                        <ColumnDefinition Width="80"/>
+                                        <ColumnDefinition Width="80"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{Binding Name}" VerticalAlignment="Center">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsEnabled}" Value="False">
+                                                    <Setter Property="Opacity" Value="0.5"/>
+                                                </DataTrigger>
                                                 <DataTrigger Binding="{Binding IsSupported}" Value="False">
-                                                    <Setter Property="Control.IsEnabled" Value="False" />
+                                                    <Setter Property="Opacity" Value="0.5"/>
                                                 </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </CheckBox.Style>
-                                </CheckBox>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                    <CheckBox Grid.Column="1" IsChecked="{Binding IsEnabled}" HorizontalAlignment="Center" AutomationProperties.Name="Enabled" ToolTip="Enable or disable the algorithm. Restart Notepad++ to update the menu.">
+                                        <CheckBox.Style>
+                                            <Style TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
+                                                <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsSupported}" Value="False">
+                                                    <Setter Property="IsEnabled" Value="False"/>
+                                                </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </CheckBox.Style>
+                                    </CheckBox>
+                                    <CheckBox Grid.Column="2" IsChecked="{Binding IsActive}" HorizontalAlignment="Center" AutomationProperties.Name="Active" ToolTip="If checked, the toolbar icon switches to this algorithm too.">
+                                        <CheckBox.Style>
+                                            <Style TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
+                                                <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsEnabled}" Value="False">
+                                                    <Setter Property="IsEnabled" Value="False"/>
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding IsSupported}" Value="False">
+                                                    <Setter Property="IsEnabled" Value="False"/>
+                                                </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </CheckBox.Style>
+                                    </CheckBox>
+                                </Grid>
                             </DataTemplate>
-                        </GridViewColumn.CellTemplate>
-                    </GridViewColumn>
-                    <GridViewColumn Header="Is Active" Width="Auto">
-                        <GridViewColumn.CellTemplate>
-                            <DataTemplate DataType="local:AlgEntry">
-                                <CheckBox IsChecked="{Binding IsActive}">
-                                    <CheckBox.ToolTip>
-                                        If checked the algorithm will be used when switching through the compression algorithms by using the toolbar icon.
-                                    </CheckBox.ToolTip>
-                                    <CheckBox.Style>
-                                        <Style>
-                                            <Style.Triggers>
-                                                <DataTrigger  Binding="{Binding IsEnabled}" Value="False">
-                                                    <Setter Property="Control.IsEnabled" Value="False" />
-                                                </DataTrigger>
-                                                <DataTrigger  Binding="{Binding IsSupported}" Value="False">
-                                                    <Setter Property="Control.IsEnabled" Value="False" />
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </CheckBox.Style>
-                                </CheckBox>
-                            </DataTemplate>
-                        </GridViewColumn.CellTemplate>
-                    </GridViewColumn>
-                    <GridViewColumn Header="Algorithm">
-                        <GridViewColumn.CellTemplate>
-                            <DataTemplate>
-                                <TextBlock Text="{Binding Name}">
-                                    <TextBlock.Style>
-                                        <Style>
-                                            <Style.Triggers>
-                                                <DataTrigger  Binding="{Binding IsEnabled}" Value="False">
-                                                    <Setter Property="Control.Opacity" Value="0.5" />
-                                                </DataTrigger>
-                                                <DataTrigger  Binding="{Binding IsSupported}" Value="False">
-                                                    <Setter Property="Control.Opacity" Value="0.5" />
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </TextBlock.Style>
-                                </TextBlock>
-                            </DataTemplate>
-                        </GridViewColumn.CellTemplate>
-                    </GridViewColumn>
-                </GridView>
-            </ListView.View>
-        </ListView>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </StackPanel>
+            </Border>
+            <StackPanel Grid.Column="1" Margin="8,0,0,0">
+                <Button Content="Move up" Margin="0,0,0,8" Click="Up">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding SelectedIndex, ElementName=lstAlg}" Value="-1">
+                                    <Setter Property="IsEnabled" Value="False"/>
+                                    <Setter Property="ToolTip" Value="Select an algorithm first."/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding SelectedIndex, ElementName=lstAlg}" Value="0">
+                                    <Setter Property="IsEnabled" Value="False"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                </Button>
+                <Button Content="Move down" Margin="0,0,0,8" Click="Down">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding SelectedIndex, ElementName=lstAlg}" Value="-1">
+                                    <Setter Property="IsEnabled" Value="False"/>
+                                    <Setter Property="ToolTip" Value="Select an algorithm first."/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                </Button>
+                <Button Content="Settings…" Click="ComprSettingsClicked">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding SelectedIndex, ElementName=lstAlg}" Value="-1">
+                                    <Setter Property="IsEnabled" Value="False"/>
+                                    <Setter Property="ToolTip" Value="Select an algorithm first."/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                </Button>
+            </StackPanel>
+        </Grid>
+        <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0">
+            <Run FontWeight="SemiBold">Enabled</Run> algorithms are used for files with a matching extension and appear in the plugin menu after a restart of Notepad++.<LineBreak/>
+            <Run FontWeight="SemiBold">Active</Run> algorithms are the ones the toolbar icon switches through and that are tried on files with a different extension.
+        </TextBlock>
 
-        <Button Content="UP" Margin="55,0,54,74" Height="24" VerticalAlignment="Bottom" Click="Up">
-            <Button.Style>
-                <Style>
-                    <Style.Triggers>
-                        <DataTrigger Binding="{Binding SelectedIndex,ElementName=lstAlg}" Value="-1">
-                            <Setter Property="Button.IsEnabled" Value="False"/>
-                            <Setter Property="Button.ToolTip" Value="Please select an algorithm. (Click on the empty space on the right side of its name to noch (un)check it."/>
-                        </DataTrigger>
-                        <DataTrigger Binding="{Binding SelectedIndex,ElementName=lstAlg}" Value="0">
-                            <Setter Property="Button.IsEnabled" Value="False"/>
-                        </DataTrigger>
-                    </Style.Triggers>
-                </Style>
-            </Button.Style>
-        </Button>
-        <Button Grid.Column="1" Content="DOWN" Margin="55,0,55,74" Height="24" VerticalAlignment="Bottom" Click="Down">
-            <Button.Style>
-                <Style>
-                    <Style.Triggers>
-                        <DataTrigger Binding="{Binding SelectedIndex,ElementName=lstAlg}" Value="-1">
-                            <Setter Property="Button.IsEnabled" Value="False"/>
-                            <Setter Property="Button.ToolTip" Value="Please select an algorithm. (Click on the empty space on the right side of its name to noch (un)check it."/>
-                        </DataTrigger>
-                    </Style.Triggers>
-                </Style>
-            </Button.Style>
-        </Button>
-        <Button Grid.Column="2" Content="Settings" Margin="49,0,60,74" Click="ComprSettingsClicked" Height="24" VerticalAlignment="Bottom">
-            <Button.Style>
-                <Style>
-                    <Style.Triggers>
-                        <DataTrigger Binding="{Binding SelectedIndex,ElementName=lstAlg}" Value="-1">
-                            <Setter Property="Button.IsEnabled" Value="False"/>
-                            <Setter Property="Button.ToolTip" Value="Please select an algorithm. (Click on the empty space on the right side of its name to noch (un)check it."/>
-                        </DataTrigger>
-                    </Style.Triggers>
-                </Style>
-            </Button.Style>
-        </Button>
-
-        <Button Content="OK" Margin="55,0,54,13" Height="24" VerticalAlignment="Bottom" Click="OK"/>
-        <Button Grid.Column="1" Content="Default" Margin="55,0,55,13" Height="24" VerticalAlignment="Bottom" Click="Default"/>
-        <Button Grid.Column="2" Content="Cancel" Margin="49,0,60,13" Height="24" VerticalAlignment="Bottom" Click="Cancel"/>
-    </Grid>
-</Window>
+        <DockPanel Margin="0,20,0,0" LastChildFill="False">
+            <Button Content="Defaults" Click="Default"/>
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <Button Content="OK" IsDefault="True" Style="{StaticResource PrimaryButton}" Click="OK"/>
+                <Button Margin="8,0,0,0" Content="Cancel" IsCancel="True" Click="Cancel"/>
+            </StackPanel>
+        </DockPanel>
+    </StackPanel>
+</local:DialogWindow>

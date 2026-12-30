@@ -1,30 +1,73 @@
-﻿<Window x:Class="CompressedFileViewer.Windows.ZstdSettingsDialog"
+﻿<local:DialogWindow x:Class="CompressedFileViewer.Windows.ZstdSettingsDialog"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:CompressedFileViewer.Windows"
         mc:Ignorable="d"
-        Title="ZstdSettingsDialog" Height="450" Width="523">
-    <Grid>
-        <TextBlock Text="Compression Level:" Margin="10,10,149,0" Height="21" FontSize="14"  VerticalAlignment="Top" />
-        <TextBox FontSize="14" Margin="0,10,10,0" Height="21" VerticalAlignment="Top" HorizontalAlignment="Right" Width="134" Name="txtComprLevel">
-            <TextBox.ToolTip>
-                The compression level used when compressing a file. (1-22)
-            </TextBox.ToolTip>
-        </TextBox>
-        <TextBlock Text="Buffer Size:" Margin="10,36,149,0" Height="21" FontSize="14"  VerticalAlignment="Top">
-            <TextBlock.ToolTip>
-                The size of the internal buffer used.
-            </TextBlock.ToolTip>
-        </TextBlock>
-        <TextBox FontSize="14" Margin="0,36,10,0" Height="21" VerticalAlignment="Top" HorizontalAlignment="Right" Width="134" Name="txtBufferSize" />
-        <ListBox Margin="10,62,10,73" Name="lstSuffix" SelectionMode="Single"/>
-        <TextBox Name="txtSuffix" Margin="10,0,226,47" Height="21" VerticalAlignment="Bottom" />
-        <Button Margin="0,0,121,47" Height="21" VerticalAlignment="Bottom" Content="Add Suffix" HorizontalAlignment="Right" Width="100" Click="AddSuffix"/>
-        <Button Margin="0,0,10,47" Height="21" VerticalAlignment="Bottom" Content="Delete" HorizontalAlignment="Right" Width="100" Click="DeleteSuffix"/>
-        <Button Margin="10,0,0,10" Height="21" VerticalAlignment="Bottom" Content="OK" HorizontalAlignment="Left" Width="100" Click="Button_Click"/>
-        <Button Margin="129,0,0,10" Height="21" VerticalAlignment="Bottom" Content="Default" HorizontalAlignment="Left" Width="100" Click="Default"/>
-        <Button Margin="0,0,10,10" Height="21" VerticalAlignment="Bottom" Content="Cancel" HorizontalAlignment="Right" Width="100" Click="Cancel"/>
-    </Grid>
-</Window>
+        Title="zstd settings" Width="440" ResizeMode="NoResize" SizeToContent="Height">
+    <StackPanel Margin="16">
+        <TextBlock Text="Compression" Style="{StaticResource Heading}"/>
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" MinWidth="130"/>
+                <ColumnDefinition Width="140"/>
+                <ColumnDefinition/>
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <TextBlock Grid.Row="0" Text="Compression level" Style="{StaticResource Label}" ToolTip="The compression level used when compressing a file."/>
+            <TextBox Grid.Row="0" Grid.Column="1" Name="txtComprLevel" Margin="0,3" ToolTip="The compression level used when compressing a file."/>
+            <TextBlock Grid.Row="0" Grid.Column="2" Text="1 to 22" Style="{StaticResource Hint}" Margin="12,0,0,0" VerticalAlignment="Center"/>
+            <TextBlock Grid.Row="1" Text="Buffer size" Style="{StaticResource Label}" ToolTip="The size of the internal buffer used."/>
+            <TextBox Grid.Row="1" Grid.Column="1" Name="txtBufferSize" Margin="0,3" ToolTip="The size of the internal buffer used."/>
+            <TextBlock Grid.Row="1" Grid.Column="2" Text="bytes" Style="{StaticResource Hint}" Margin="12,0,0,0" VerticalAlignment="Center"/>
+        </Grid>
+
+        <TextBlock Text="File extensions" Style="{StaticResource Heading}" Margin="0,16,0,2"/>
+        <TextBlock Text="Files with these extensions are opened and saved as zstd." Style="{StaticResource Hint}" Margin="0,0,0,8"/>
+        <ListBox Name="lstSuffix" Height="112" SelectionMode="Single"/>
+        <Grid Margin="0,8,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <TextBox Name="txtSuffix" ToolTip="A file extension like .gz"/>
+            <!-- While an extension is typed, Enter adds it instead of closing the window -->
+            <Button Grid.Column="1" Margin="8,0,0,0" Content="Add" Click="AddSuffix" IsDefault="{Binding IsKeyboardFocused, ElementName=txtSuffix, Mode=OneWay}"/>
+            <Button Grid.Column="2" Margin="8,0,0,0" Content="Remove" Click="DeleteSuffix">
+                <Button.Style>
+                    <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding SelectedIndex, ElementName=lstSuffix}" Value="-1">
+                                <Setter Property="IsEnabled" Value="False"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Button.Style>
+            </Button>
+        </Grid>
+
+        <DockPanel Margin="0,20,0,0" LastChildFill="False">
+            <Button Content="Defaults" Click="Default"/>
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <Button Content="OK" Click="Button_Click">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource PrimaryButton}">
+                            <Setter Property="IsDefault" Value="True"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsKeyboardFocused, ElementName=txtSuffix}" Value="True">
+                                    <Setter Property="IsDefault" Value="False"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                </Button>
+                <Button Margin="8,0,0,0" Content="Cancel" IsCancel="True" Click="Cancel"/>
+            </StackPanel>
+        </DockPanel>
+    </StackPanel>
+</local:DialogWindow>

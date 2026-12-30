@@ -7,7 +7,7 @@ namespace CompressedFileViewer.Windows;
 /// Interaktionslogik für Log.xaml <br/>
 /// see 
 /// </summary>
-public partial class Log : Window
+public partial class Log : DialogWindow
 {
 
     public Log()

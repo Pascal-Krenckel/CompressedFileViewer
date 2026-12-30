@@ -66,7 +66,7 @@
 	</ItemGroup>
 
 	<ItemGroup>
-		<Resource Include="icons\gzip.png" />
+		<Resource Include="icons\gzip-filled.png" />
 	</ItemGroup>
 
 	<ItemGroup>

@@ -5,7 +5,7 @@ namespace CompressedFileViewer.Windows;
 /// <summary>
 /// Interaktionslogik für GZipSettingsDialog.xaml
 /// </summary>
-public partial class GZipSettingsDialog : Window, ISettingsDialog
+public partial class GZipSettingsDialog : DialogWindow, ISettingsDialog
 {
     static GZipSettingsDialog() => SettingsDialog.RegistSettingsDialog(GZipSettings.ALGORITHM_NAME, typeof(GZipSettingsDialog));
 
@@ -37,6 +37,7 @@ public partial class GZipSettingsDialog : Window, ISettingsDialog
             if (items.Equals(suffix, StringComparison.OrdinalIgnoreCase))
                 return;
         _ = lstSuffix.Items.Add(suffix);
+        txtSuffix.Clear();
     }
 
     private void DeleteSuffix(object sender, RoutedEventArgs e)

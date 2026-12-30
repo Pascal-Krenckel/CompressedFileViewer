@@ -5,7 +5,7 @@ namespace CompressedFileViewer.Windows;
 /// <summary>
 /// Interaktionslogik für XZSettingsDialog.xaml
 /// </summary>
-public partial class XZSettingsDialog : Window, ISettingsDialog
+public partial class XZSettingsDialog : DialogWindow, ISettingsDialog
 {
     static XZSettingsDialog() => SettingsDialog.RegistSettingsDialog(XZSettings.ALGORITHM_NAME, typeof(XZSettingsDialog));
 
@@ -39,6 +39,7 @@ public partial class XZSettingsDialog : Window, ISettingsDialog
             if (items.Equals(suffix, StringComparison.OrdinalIgnoreCase))
                 return;
         _ = lstSuffix.Items.Add(suffix);
+        txtSuffix.Clear();
     }
 
     private void DeleteSuffix(object sender, RoutedEventArgs e)

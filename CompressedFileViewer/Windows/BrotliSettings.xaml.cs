@@ -5,7 +5,7 @@ namespace CompressedFileViewer.Windows;
 /// <summary>
 /// Interaktionslogik für GZipSettingsDialog.xaml
 /// </summary>
-public partial class BrotliSettingsDialog : Window, ISettingsDialog
+public partial class BrotliSettingsDialog : DialogWindow, ISettingsDialog
 {
     static BrotliSettingsDialog() => SettingsDialog.RegistSettingsDialog(Settings.BrotliSettings.ALGORITHM_NAME, typeof(BrotliSettingsDialog));
 
@@ -40,6 +40,7 @@ public partial class BrotliSettingsDialog : Window, ISettingsDialog
             if (items.Equals(suffix, StringComparison.OrdinalIgnoreCase))
                 return;
         _ = lstSuffix.Items.Add(suffix);
+        txtSuffix.Clear();
     }
 
     private void DeleteSuffix(object sender, RoutedEventArgs e)

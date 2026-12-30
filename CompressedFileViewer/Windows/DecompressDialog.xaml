@@ -1,14 +1,30 @@
-﻿<Window x:Class="CompressedFileViewer.Windows.DecompressDialog"
+﻿<local:DialogWindow x:Class="CompressedFileViewer.Windows.DecompressDialog"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:CompressedFileViewer.Windows"
         mc:Ignorable="d"
-        Title="DecompressDialog" Height="453" Width="800" WindowStyle="ToolWindow">
-    <Grid>
-        <ListView Margin="10,10,10,40" Name="lstAlg"/>
-        <Button Margin="10,0,0,10" Height="22" VerticalAlignment="Bottom" Content="Decompress" HorizontalAlignment="Left" Width="240" Click="Compress" />
-        <Button Margin="550,0,0,10" Height="22" VerticalAlignment="Bottom" Content="Cancel" HorizontalAlignment="Left" Width="240" Click="Cancel"/>
-    </Grid>
-</Window>
+        Title="Decompress" Width="380" ResizeMode="NoResize" SizeToContent="Height">
+    <StackPanel Margin="16">
+        <TextBlock Text="Replace the compressed data in the editor with its text, using:" Style="{StaticResource Hint}" Margin="0,0,0,10"/>
+        <ListBox Name="lstAlg" MinHeight="150" MaxHeight="300" MouseDoubleClick="ListDoubleClick"/>
+        <DockPanel Margin="0,16,0,0" LastChildFill="False">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <Button Content="Decompress" IsDefault="True" Click="Compress">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource PrimaryButton}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding SelectedIndex, ElementName=lstAlg}" Value="-1">
+                                    <Setter Property="IsEnabled" Value="False"/>
+                                    <Setter Property="ToolTip" Value="Select an algorithm first."/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                </Button>
+                <Button Margin="8,0,0,0" Content="Cancel" IsCancel="True" Click="Cancel"/>
+            </StackPanel>
+        </DockPanel>
+    </StackPanel>
+</local:DialogWindow>

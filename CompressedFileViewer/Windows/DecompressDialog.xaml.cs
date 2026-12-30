@@ -4,7 +4,7 @@ namespace CompressedFileViewer.Windows;
 /// <summary>
 /// Interaktionslogik für CompressDialog.xaml
 /// </summary>
-public partial class DecompressDialog : Window
+public partial class DecompressDialog : DialogWindow
 {
     public DecompressDialog() => InitializeComponent();
 
@@ -37,5 +37,12 @@ public partial class DecompressDialog : Window
     {
         DialogResult = true;
         Close();
+    }
+
+    private void ListDoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    {
+        // Only if an entry was clicked, not the empty space or the scroll bar
+        if (e.ChangedButton == System.Windows.Input.MouseButton.Left && System.Windows.Controls.ItemsControl.ContainerFromElement(lstAlg, (DependencyObject)e.OriginalSource) != null)
+            Compress(sender, e);
     }
 }

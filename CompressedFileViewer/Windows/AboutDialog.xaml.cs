@@ -9,7 +9,7 @@ namespace CompressedFileViewer.Windows;
 /// <summary>
 /// Interaktionslogik für AboutDialog.xaml
 /// </summary>
-public partial class AboutDialog : Window
+public partial class AboutDialog : DialogWindow
 {
     public AboutDialog()
     {
