@@ -132,7 +132,20 @@ public static class CompressionHelper
         Encoding encoding = DecodeText(decodedContentStream.GetBuffer().AsSpan(0, (int)decodedContentStream.Length), out byte[] utf8);
         Plugin.ScintillaGateway.SetCodePage(Utf8.CodePage);
         ReplaceText(utf8);
+        // Notepad++ guessed the line ending from the compressed bytes, so set it from the text
+        Plugin.NppGateway.SetBufferEolFormat(Plugin.NppGateway.GetCurrentBufferId(), DetectEol(utf8));
         return encoding;
+    }
+
+    /// <summary>The first line ending decides, as in Notepad++. Text without one gets the Windows format.</summary>
+    private static EolFormat DetectEol(ReadOnlySpan<byte> text)
+    {
+        int index = text.IndexOfAny((byte)'\r', (byte)'\n');
+        if (index < 0)
+            return EolFormat.Windows;
+        if (text[index] == '\n')
+            return EolFormat.Unix;
+        return index + 1 < text.Length && text[index + 1] == '\n' ? EolFormat.Windows : EolFormat.MacOs;
     }
 
     internal static NppEncoding ToNppEncoding(Encoding encoding) => encoding.CodePage switch
