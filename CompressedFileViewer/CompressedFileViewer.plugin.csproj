@@ -35,7 +35,7 @@
 		-->
 		<IncludeMetaDataInNativeDll>true</IncludeMetaDataInNativeDll>
 		<!-- Used for the managed and the native DLL. AssemblyVersion and FileVersion are derived from it. -->
-		<Version>6.0.0</Version>
+		<Version>6.0.1</Version>
 		<PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
 		<PackageIcon>gzip-filled.png</PackageIcon>
 		<ApplicationIcon>icons\gzip.ico</ApplicationIcon>
