@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 
 namespace CompressedFileViewer.PluginInfrastructure;
+
 [StructLayout(LayoutKind.Sequential)]
 public struct NppData
 {
@@ -14,20 +15,12 @@ public struct NppData
 public delegate void NppFuncItemDelegate();
 
 [StructLayout(LayoutKind.Sequential)]
-public struct ShortcutKey
+public struct ShortcutKey(bool isCtrl, bool isAlt, bool isShift, Keys key)
 {
-    public ShortcutKey(bool isCtrl, bool isAlt, bool isShift, Keys key)
-    {
-        // the types 'bool' and 'char' have a size of 1 byte only!
-        _isCtrl = Convert.ToByte(isCtrl);
-        _isAlt = Convert.ToByte(isAlt);
-        _isShift = Convert.ToByte(isShift);
-        _key = Convert.ToByte(key);
-    }
-    public byte _isCtrl;
-    public byte _isAlt;
-    public byte _isShift;
-    public byte _key;
+    public byte _isCtrl = Convert.ToByte(isCtrl);
+    public byte _isAlt = Convert.ToByte(isAlt);
+    public byte _isShift = Convert.ToByte(isShift);
+    public byte _key = Convert.ToByte(key);
 }
 
 [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
@@ -41,7 +34,7 @@ public struct FuncItem
     public ShortcutKey _pShKey;
 }
 
-public class FuncItems : IDisposable
+public partial class FuncItems : IDisposable
 {
     private readonly int _sizeFuncItem;
     private readonly List<nint> _shortCutKeys;
@@ -53,9 +46,13 @@ public class FuncItems : IDisposable
         _sizeFuncItem = Marshal.SizeOf<FuncItem>();
         _shortCutKeys = [];
     }
-
+#if NET7_0_OR_GREATER
+    [LibraryImport("kernel32")]
+    private static partial void RtlMoveMemory(nint Destination, nint Source, int Length);
+#else
     [DllImport("kernel32")]
     private static extern void RtlMoveMemory(nint Destination, nint Source, int Length);
+#endif
     public void Add(FuncItem funcItem)
     {
         int oldSize = Items.Count * _sizeFuncItem;
@@ -63,29 +60,33 @@ public class FuncItems : IDisposable
         int newSize = Items.Count * _sizeFuncItem;
         nint newPointer = Marshal.AllocHGlobal(newSize);
 
-        if (NativePointer != nint.Zero)
+        if (NativePointer != IntPtr.Zero)
         {
             RtlMoveMemory(newPointer, NativePointer, oldSize);
             Marshal.FreeHGlobal(NativePointer);
         }
-        nint ptrPosNewItem = (nint)(newPointer.ToInt64() + oldSize);
-        byte[] aB = Encoding.Unicode.GetBytes(funcItem._itemName + "\0");
+        nint ptrPosNewItem = newPointer + oldSize;
+        // the native buffer has 64 characters, including the terminating nul
+        string itemName = funcItem._itemName.Length > 63 ? funcItem._itemName[..63] : funcItem._itemName;
+        byte[] aB = Encoding.Unicode.GetBytes(itemName + "\0");
         Marshal.Copy(aB, 0, ptrPosNewItem, aB.Length);
-        ptrPosNewItem = (nint)(ptrPosNewItem.ToInt64() + 128);
-        nint p = funcItem._pFunc != null ? Marshal.GetFunctionPointerForDelegate(funcItem._pFunc) : nint.Zero;
+        ptrPosNewItem = ptrPosNewItem + 128;
+        nint p = funcItem._pFunc != null ? Marshal.GetFunctionPointerForDelegate(funcItem._pFunc) : IntPtr.Zero;
         Marshal.WriteIntPtr(ptrPosNewItem, p);
-        ptrPosNewItem = (nint)(ptrPosNewItem.ToInt64() + nint.Size);
+        ptrPosNewItem = ptrPosNewItem + IntPtr.Size;
         Marshal.WriteInt32(ptrPosNewItem, funcItem._cmdID);
-        ptrPosNewItem = (nint)(ptrPosNewItem.ToInt64() + 4);
+        ptrPosNewItem = ptrPosNewItem + 4;
         Marshal.WriteInt32(ptrPosNewItem, Convert.ToInt32(funcItem._init2Check));
-        ptrPosNewItem = (nint)(ptrPosNewItem.ToInt64() + 4);
+        ptrPosNewItem = ptrPosNewItem + 4;
         if (funcItem._pShKey._key != 0)
         {
             nint newShortCutKey = Marshal.AllocHGlobal(4);
+            _shortCutKeys.Add(newShortCutKey);
             Marshal.StructureToPtr(funcItem._pShKey, newShortCutKey, false);
             Marshal.WriteIntPtr(ptrPosNewItem, newShortCutKey);
         }
-        else Marshal.WriteIntPtr(ptrPosNewItem, nint.Zero);
+        else
+            Marshal.WriteIntPtr(ptrPosNewItem, IntPtr.Zero);
 
         NativePointer = newPointer;
     }
@@ -99,15 +100,15 @@ public class FuncItems : IDisposable
             {
                 _itemName = Items[i]._itemName
             };
-            ptrPosItem = (nint)(ptrPosItem.ToInt64() + 128);
+            ptrPosItem = ptrPosItem + 128;
             updatedItem._pFunc = Items[i]._pFunc;
-            ptrPosItem = (nint)(ptrPosItem.ToInt64() + nint.Size);
+            ptrPosItem = ptrPosItem + IntPtr.Size;
             updatedItem._cmdID = Marshal.ReadInt32(ptrPosItem);
-            ptrPosItem = (nint)(ptrPosItem.ToInt64() + 4);
+            ptrPosItem = ptrPosItem + 4;
             updatedItem._init2Check = Items[i]._init2Check;
-            ptrPosItem = (nint)(ptrPosItem.ToInt64() + 4);
+            ptrPosItem = ptrPosItem + 4;
             updatedItem._pShKey = Items[i]._pShKey;
-            ptrPosItem = (nint)(ptrPosItem.ToInt64() + nint.Size);
+            ptrPosItem = ptrPosItem + IntPtr.Size;
 
             Items[i] = updatedItem;
         }
@@ -120,9 +121,12 @@ public class FuncItems : IDisposable
     {
         if (!_disposed)
         {
-            foreach (nint ptr in _shortCutKeys) Marshal.FreeHGlobal(ptr);
-            if (NativePointer != nint.Zero) Marshal.FreeHGlobal(NativePointer);
+            foreach (nint ptr in _shortCutKeys)
+                Marshal.FreeHGlobal(ptr);
+            if (NativePointer != IntPtr.Zero)
+                Marshal.FreeHGlobal(NativePointer);
             _disposed = true;
+            GC.SuppressFinalize(this);
         }
     }
     ~FuncItems()
@@ -132,14 +136,15 @@ public class FuncItems : IDisposable
 }
 
 
-public enum winVer
+public enum WinVer
 {
     WV_UNKNOWN, WV_WIN32S, WV_95, WV_98, WV_ME, WV_NT, WV_W2K,
-    WV_XP, WV_S2003, WV_XPX64, WV_VISTA, WV_WIN7, WV_WIN8, WV_WIN81, WV_WIN10
+    WV_XP, WV_S2003, WV_XPX64, WV_VISTA, WV_WIN7, WV_WIN8, WV_WIN81, WV_WIN10, WV_WIN11
 }
 
 
 [Flags]
+[System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1069:Enumerationswerte dürfen nicht dupliziert werden", Justification = "<Ausstehend>")]
 public enum DockMgrMsg : uint
 {
     IDB_CLOSE_DOWN = 137,
@@ -184,4 +189,49 @@ public struct ToolbarIcons
     public nint hToolbarBmp;
     public nint hToolbarIcon;
     public nint hToolbarIconDarkMode;
+}
+
+/// <summary>Payload of <see cref="NppMsg.NPPM_MSGTOPLUGIN"/>. A receiving plugin gets it as lParam of messageProc.</summary>
+[StructLayout(LayoutKind.Sequential)]
+public struct CommunicationInfo
+{
+    /// <summary>Message id, defined by the receiving plugin.</summary>
+    public int internalMsg;
+    /// <summary>const TCHAR*: file name of the calling plugin, including ".dll".</summary>
+    public nint srcModuleName;
+    /// <summary>void*: data defined by the receiving plugin.</summary>
+    public nint info;
+}
+
+/// <summary>Parameter of <see cref="NppMsg.NPPM_SAVESESSION"/>.</summary>
+[StructLayout(LayoutKind.Sequential)]
+public struct SessionInfo
+{
+    /// <summary>TCHAR*: full path of the session file.</summary>
+    public nint sessionFilePathName;
+    /// <summary>Number of entries in <see cref="files"/>.</summary>
+    public int nbFile;
+    /// <summary>TCHAR**: full paths of the files in the session.</summary>
+    public nint files;
+}
+
+/// <summary>
+/// Colors of the Notepad++ dark mode, see <see cref="NppMsg.NPPM_GETDARKMODECOLORS"/>.
+/// All values are COLORREFs (0x00bbggrr), use <see cref="Colour(int)"/> to split them.
+/// </summary>
+[StructLayout(LayoutKind.Sequential)]
+public struct DarkModeColors
+{
+    public int Background;
+    public int SofterBackground;
+    public int HotBackground;
+    public int PureBackground;
+    public int ErrorBackground;
+    public int Text;
+    public int DarkerText;
+    public int DisabledText;
+    public int LinkText;
+    public int Edge;
+    public int HotEdge;
+    public int DisabledEdge;
 }

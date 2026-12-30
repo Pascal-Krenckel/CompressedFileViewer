@@ -4,7 +4,7 @@
 
 A Notepad++ plugin for opening and saving compressed files.
 
-It is written in `C#` with Visual Studio for `.NET 8`.
+It is written in `C#` with Visual Studio for `.NET 10`.
 
 Do not change the encoding (`UTF-8`, `ANSI`, etc.) of a compressed file directly.
 First toggle compression off, then change the encoding, and finally enable compression again.
@@ -45,7 +45,10 @@ Extract the ZIP file and copy its contents into:
 %NotepadDir%/plugins/CompressedFileViewer
 ```
 
-Make sure `.NET 8` is installed.
+Make sure the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) or a newer version is installed, with the same architecture (x64 or x86) as Notepad++.
+
+If you use several .NET plugins: Notepad++ can only load one .NET version for all plugins.
+Plugins for different .NET versions work together only if all of them use `"rollForward": "LatestMajor"` in their `.runtimeconfig.json`. This plugin does.
 
 Open the plugin settings to enable the desired compression algorithms, since all algorithms are disabled by default.
 
@@ -86,7 +89,7 @@ Only active algorithms are used.
 ### Dll-Files
 Download the zip file depending on your architecture. 
 Unpack the zip file and copy all files into `%NotepadDir%/plugins/CompressedFileViewer`.
-Make sure [.Net 8 - Desktop](https://dotnet.microsoft.com/en-us/download/dotnet/8.0) is installed.
+Make sure [.Net 10 - Desktop](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) or newer is installed.
 Go to settings to enable the different algorithms, since all are disabled by default.
 
 ### 2. `Compression algorithms`
@@ -221,14 +224,13 @@ Copied files are always stored exactly as shown in the editor because Notepad++ 
 
 ## Compiling
 
-To compile this plugin with Visual Studio, you need `.NET 8`.
-(`.NET 6` or `.NET 7` may also work.)
+To compile this plugin with Visual Studio, you need the `.NET 10 SDK` and the workloads `.NET desktop development` and `Desktop development with C++`.
 
 See DNNE for additional requirements:
 
 https://github.com/AaronRobinsonMSFT/DNNE
 
-Set `NppDir32` and `NppDir64` to the correct Notepad++ directories and ensure you have write access to the plugin directory.
+Set `NppDir86` and `NppDir64` in `Properties/NppDir.props` to the correct Notepad++ directories and ensure you have write access to the plugin directory.
 
 ---
 

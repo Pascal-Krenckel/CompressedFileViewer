@@ -10,7 +10,7 @@ public class Plugin
 {
     public static readonly string PluginName = "CompressedFileViewer";
     public static NotepadPPGateway NppGateway { get; } = new();
-    public static ScintillaGateway ScintillaGateway => PluginBase.GetCurrentScintilla();
+    public static ScintillaGateway ScintillaGateway => new(PluginBase.GetCurrentScintilla());
     public static FileTracker FileTracker { get; } = new();
     public static Preferences Preferences { get; set; } = new();
 
@@ -96,7 +96,7 @@ public class Plugin
     private static void ToogleCompress()
     {
         IntPtr bufferId = NppGateway.GetCurrentBufferId();
-        CompressionSettings? compressor = Preferences.GetNextCompressor(FileTracker.GetCompressor(bufferId)?.AlgorithmName, Preferences.GetCompressionBySuffix(NppGateway.GetFullPathFromBufferId(bufferId)));
+        CompressionSettings? compressor = Preferences.GetNextCompressor(FileTracker.GetCompressor(bufferId)?.AlgorithmName, Preferences.GetCompressionBySuffix(NppGateway.GetFilePath(bufferId)));
 
         CompressionHelper.SetCompression(FileTracker, bufferId, compressor);
 

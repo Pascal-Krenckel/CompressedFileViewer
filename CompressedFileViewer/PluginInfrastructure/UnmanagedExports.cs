@@ -3,11 +3,11 @@ using System.Runtime.InteropServices;
 
 
 namespace CompressedFileViewer.PluginInfrastructure;
+
 public static class UnmanagedExports
 {
 
-    [UnmanagedCallersOnly(EntryPoint = "isUnicode", CallConvs = [typeof(CallConvCdecl)])]
-    public static byte IsUnicode() => 1;
+    // isUnicode is a native function, see build/LoadFailure.c
 
     [UnmanagedCallersOnly(EntryPoint = "setInfo", CallConvs = [typeof(CallConvCdecl)])]
     [DNNE.C99DeclCode("struct NppData{ void* _nppHandle; void* _scintillaMainHandle; void* _scintillaSecondHandle;};")]
@@ -25,6 +25,7 @@ public static class UnmanagedExports
     }
 
     [UnmanagedCallersOnly(EntryPoint = "messageProc", CallConvs = [typeof(CallConvCdecl)])]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Style", "IDE0060:Nicht verwendete Parameter entfernen", Justification = "<Ausstehend>")]
     public static uint MessageProc(uint Message, nint wParam, nint lParam) => 1;
 
     private static IntPtr _ptrPluginName = IntPtr.Zero;
@@ -50,6 +51,7 @@ public static class UnmanagedExports
         {
             Plugin.CleanUp();
             Marshal.FreeHGlobal(_ptrPluginName);
+            _ptrPluginName = IntPtr.Zero;
             PluginBase.CleanUp();
         }
         else

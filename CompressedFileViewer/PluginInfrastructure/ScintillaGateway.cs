@@ -4,41 +4,77 @@ using System.Text;
 using static CompressedFileViewer.PluginInfrastructure.Win32;
 
 namespace CompressedFileViewer.PluginInfrastructure;
+
 /// <summary>
 /// This it the plugin-writers primary interface to Notepad++/Scintilla.
 /// It takes away all the complexity with command numbers and Int-pointer casting.
 ///
 /// See http://www.scintilla.org/ScintillaDoc.html for further details.
 /// </summary>
-public class ScintillaGateway : IScintillaGateway
+public class ScintillaGateway(nint scintilla) : IScintillaGateway
 {
+    /// <summary>The gateway of the active view. Not cached, because the active view can change.</summary>
+    internal static ScintillaGateway Instance => new(PluginBase.GetCurrentScintilla());
 
     private const int Unused = 0;
 
-    private readonly nint scintilla;
+    private readonly nint scintilla = scintilla;
 
     public static readonly int LengthZeroTerminator = "\0".Length;
 
+    /// <summary>Scintilla expects nul terminated strings, which <see cref="Encoding.GetBytes(string)"/> does not create.</summary>
+    private static byte[] ToNativeString(string text) => Encoding.UTF8.GetBytes(text + '\0');
 
-    public ScintillaGateway(nint scintilla) => this.scintilla = scintilla;
+    /// <summary>For binary data (styles and pixels) in a string: every character is one byte.</summary>
+    private static byte[] ToRawBytes(string data) => Encoding.Latin1.GetBytes(data + '\0');
+
+    private unsafe byte[] GetBytes(SciMsg msg, nint wParam)
+    {
+        int length = (int)Win32.SendMessage(scintilla, msg, wParam, (nint)0);
+        if (length <= 0)
+            return [];
+        byte[] buffer = new byte[length + 1]; // some messages add a nul
+        fixed (byte* ptr = buffer)
+            _ = Win32.SendMessage(scintilla, msg, wParam, (nint)ptr);
+        return buffer[..length];
+    }
+
+    private string GetString(SciMsg msg, nint wParam) => Encoding.UTF8.GetString(GetBytes(msg, wParam)).TrimEnd('\0');
+
+    private string GetRawString(SciMsg msg, nint wParam) => Encoding.Latin1.GetString(GetBytes(msg, wParam));
+
+    /// <summary>For the messages with the maximum length as wParam.</summary>
+    private unsafe string GetLimitedText(SciMsg msg, int length)
+    {
+        int available = (int)Win32.SendMessage(scintilla, msg, (nint)0, (nint)0);
+        length = Math.Min(length, available + 1);
+        if (length <= 0)
+            return string.Empty;
+        byte[] buffer = new byte[length + 1];
+        fixed (byte* ptr = buffer)
+            _ = Win32.SendMessage(scintilla, msg, (nint)length, (nint)ptr);
+        return Encoding.UTF8.GetString(buffer).TrimEnd('\0');
+    }
 
     public int GetSelectionLength()
     {
-        int selectionLength = (int)Win32.SendMessage(scintilla, SciMsg.SCI_GETSELTEXT, Unused, Unused) - LengthZeroTerminator;
+        // does not include the terminating nul since Scintilla 5
+        int selectionLength = (int)Win32.SendMessage(scintilla, SciMsg.SCI_GETSELTEXT, Unused, Unused);
         return selectionLength;
     }
 
     public void AppendTextAndMoveCursor(string text)
     {
-        AppendText(text.Length, text);
-        GotoPos(new Position(GetCurrentPos().Value + text.Length));
+        int length = Encoding.UTF8.GetByteCount(text); // positions are bytes, not characters
+        AppendText(length, text);
+        GotoPos(new Position(GetCurrentPos().Value + length));
     }
 
     public void InsertTextAndMoveCursor(string text)
     {
         Position currentPos = GetCurrentPos();
         InsertText(currentPos, text);
-        GotoPos(new Position(currentPos.Value + text.Length));
+        GotoPos(new Position(currentPos.Value + Encoding.UTF8.GetByteCount(text)));
     }
 
     public void SelectCurrentLine()
@@ -67,10 +103,10 @@ public class ScintillaGateway : IScintillaGateway
     /// <param name="mask">Arguments for the scroll information such as tracking</param>
     /// <param name="scrollBar">Which scroll bar information are you looking for</param>
     /// <returns>A ScrollInfo struct with information of the current scroll state</returns>
-    public ScrollInfo GetScrollInfo(ScrollInfoMask mask = ScrollInfoMask.SIF_ALL, ScrollInfoBar scrollBar = ScrollInfoBar.SB_BOTH)
+    public ScrollInfo GetScrollInfo(ScrollInfoMask mask = ScrollInfoMask.SIF_ALL, ScrollInfoBar scrollBar = ScrollInfoBar.SB_VERT)
     {
         ScrollInfo scrollInfo = new();
-        scrollInfo.cbSize = (uint)Marshal.SizeOf(scrollInfo);
+        scrollInfo.cbSize = (uint)Marshal.SizeOf<ScrollInfo>();
         scrollInfo.fMask = (uint)mask;
         _ = Win32.GetScrollInfo(scintilla, (int)scrollBar, ref scrollInfo);
         return scrollInfo;
@@ -80,7 +116,7 @@ public class ScintillaGateway : IScintillaGateway
     /// <summary>Add text to the document at current position. (Scintilla feature 2001)</summary>
     unsafe void IScintillaGateway.AddText(int length, string text)
     {
-        fixed (byte* textPtr = Encoding.UTF8.GetBytes(text))
+        fixed (byte* textPtr = ToNativeString(text))
         {
             nint res = Win32.SendMessage(scintilla, SciMsg.SCI_ADDTEXT, length, (nint)textPtr);
         }
@@ -89,26 +125,26 @@ public class ScintillaGateway : IScintillaGateway
     /// <summary>Add text to the document at current position. (Scintilla feature 2001)</summary>
     public unsafe void AddText(string text)
     {
-        byte[] bytes = Encoding.UTF8.GetBytes(text);
+        var bytes = Encoding.UTF8.GetBytes(text);
         fixed (byte* textPtr = bytes)
         {
             nint res = Win32.SendMessage(scintilla, SciMsg.SCI_ADDTEXT, bytes.Length, (nint)textPtr);
         }
     }
 
-    /// <summary>Add text to the document at current position. (Scintilla feature 2001)</summary>
-    public unsafe void AddText(Span<byte> utf8)
+    /// <summary>Add UTF-8 text or binary data to the document at current position. (Scintilla feature 2001)</summary>
+    public unsafe void AddText(ReadOnlySpan<byte> bytes)
     {
-        fixed (byte* textPtr = utf8)
+        fixed (byte* textPtr = bytes)
         {
-            nint res = Win32.SendMessage(scintilla, SciMsg.SCI_ADDTEXT, utf8.Length, (nint)textPtr);
+            nint res = Win32.SendMessage(scintilla, SciMsg.SCI_ADDTEXT, bytes.Length, (nint)textPtr);
         }
     }
 
     /// <summary>Add array of cells to document. (Scintilla feature 2002)</summary>
     public unsafe void AddStyledText(int length, Cells c)
     {
-        fixed (char* cPtr = c.Value)
+        fixed (byte* cPtr = Array.ConvertAll(c.Value, x => (byte)x)) // a cell is a char byte and a style byte
         {
             nint res = Win32.SendMessage(scintilla, SciMsg.SCI_ADDSTYLEDTEXT, length, (nint)cPtr);
         }
@@ -117,7 +153,7 @@ public class ScintillaGateway : IScintillaGateway
     /// <summary>Insert string at a position. (Scintilla feature 2003)</summary>
     public unsafe void InsertText(Position pos, string text)
     {
-        fixed (byte* textPtr = Encoding.UTF8.GetBytes(text))
+        fixed (byte* textPtr = ToNativeString(text))
         {
             nint res = Win32.SendMessage(scintilla, SciMsg.SCI_INSERTTEXT, pos.Value, (nint)textPtr);
         }
@@ -126,7 +162,7 @@ public class ScintillaGateway : IScintillaGateway
     /// <summary>Change the text that is being inserted in response to SC_MOD_INSERTCHECK (Scintilla feature 2672)</summary>
     public unsafe void ChangeInsertion(int length, string text)
     {
-        fixed (byte* textPtr = Encoding.UTF8.GetBytes(text))
+        fixed (byte* textPtr = ToNativeString(text))
         {
             nint res = Win32.SendMessage(scintilla, SciMsg.SCI_CHANGEINSERTION, length, (nint)textPtr);
         }
@@ -142,7 +178,11 @@ public class ScintillaGateway : IScintillaGateway
     public void ClearDocumentStyle() => _ = Win32.SendMessage(scintilla, SciMsg.SCI_CLEARDOCUMENTSTYLE, Unused, Unused);
 
     /// <summary>Returns the number of bytes in the document. (Scintilla feature 2006)</summary>
-    public int GetLength() => (int)Win32.SendMessage(scintilla, SciMsg.SCI_GETLENGTH, Unused, Unused);
+    public int GetLength()
+    {
+        nint res = Win32.SendMessage(scintilla, SciMsg.SCI_GETLENGTH, Unused, Unused);
+        return (int)res;
+    }
 
     /// <summary>Returns the character byte at the position. (Scintilla feature 2007)</summary>
     public int GetCharAt(Position pos)
@@ -280,12 +320,7 @@ public class ScintillaGateway : IScintillaGateway
     /// </summary>
     public unsafe string GetCurLine(int length)
     {
-        byte[] textBuffer = new byte[10000];
-        fixed (byte* textPtr = textBuffer)
-        {
-            nint res = Win32.SendMessage(scintilla, SciMsg.SCI_GETCURLINE, length, (nint)textPtr);
-            return Encoding.UTF8.GetString(textBuffer).TrimEnd('\0');
-        }
+        return GetLimitedText(SciMsg.SCI_GETCURLINE, length);
     }
 
     /// <summary>Retrieve the position of the last correctly styled character. (Scintilla feature 2028)</summary>
@@ -432,7 +467,7 @@ public class ScintillaGateway : IScintillaGateway
     /// <summary>Define a marker from a pixmap. (Scintilla feature 2049)</summary>
     public unsafe void MarkerDefinePixmap(int markerNumber, string pixmap)
     {
-        fixed (byte* pixmapPtr = Encoding.UTF8.GetBytes(pixmap))
+        fixed (byte* pixmapPtr = ToNativeString(pixmap))
         {
             nint res = Win32.SendMessage(scintilla, SciMsg.SCI_MARKERDEFINEPIXMAP, markerNumber, (nint)pixmapPtr);
         }
@@ -515,7 +550,7 @@ public class ScintillaGateway : IScintillaGateway
     /// <summary>Set the font of a style. (Scintilla feature 2056)</summary>
     public unsafe void StyleSetFont(int style, string fontName)
     {
-        fixed (byte* fontNamePtr = Encoding.UTF8.GetBytes(fontName))
+        fixed (byte* fontNamePtr = ToNativeString(fontName))
         {
             nint res = Win32.SendMessage(scintilla, SciMsg.SCI_STYLESETFONT, style, (nint)fontNamePtr);
         }
@@ -573,12 +608,7 @@ public class ScintillaGateway : IScintillaGateway
     /// </summary>
     public unsafe string StyleGetFont(int style)
     {
-        byte[] fontNameBuffer = new byte[10000];
-        fixed (byte* fontNamePtr = fontNameBuffer)
-        {
-            nint res = Win32.SendMessage(scintilla, SciMsg.SCI_STYLEGETFONT, style, (nint)fontNamePtr);
-            return Encoding.UTF8.GetString(fontNameBuffer).TrimEnd('\0');
-        }
+        return GetString(SciMsg.SCI_STYLEGETFONT, style);
     }
 
     /// <summary>Get is a style to have its end of line filled or not. (Scintilla feature 2487)</summary>
@@ -704,7 +734,7 @@ public class ScintillaGateway : IScintillaGateway
     /// <summary>Set the styles for a segment of the document. (Scintilla feature 2073)</summary>
     public unsafe void SetStylingEx(int length, string styles)
     {
-        fixed (byte* stylesPtr = Encoding.UTF8.GetBytes(styles))
+        fixed (byte* stylesPtr = ToRawBytes(styles))
         {
             nint res = Win32.SendMessage(scintilla, SciMsg.SCI_SETSTYLINGEX, length, (nint)stylesPtr);
         }
@@ -730,7 +760,7 @@ public class ScintillaGateway : IScintillaGateway
     /// </summary>
     public unsafe void SetWordChars(string characters)
     {
-        fixed (byte* charactersPtr = Encoding.UTF8.GetBytes(characters))
+        fixed (byte* charactersPtr = ToNativeString(characters))
         {
             nint res = Win32.SendMessage(scintilla, SciMsg.SCI_SETWORDCHARS, Unused, (nint)charactersPtr);
         }
@@ -743,12 +773,7 @@ public class ScintillaGateway : IScintillaGateway
     /// </summary>
     public unsafe string GetWordChars()
     {
-        byte[] charactersBuffer = new byte[10000];
-        fixed (byte* charactersPtr = charactersBuffer)
-        {
-            nint res = Win32.SendMessage(scintilla, SciMsg.SCI_GETWORDCHARS, Unused, (nint)charactersPtr);
-            return Encoding.UTF8.GetString(charactersBuffer).TrimEnd('\0');
-        }
+        return GetString(SciMsg.SCI_GETWORDCHARS, Unused);
     }
 
     /// <summary>
@@ -904,7 +929,7 @@ public class ScintillaGateway : IScintillaGateway
     /// </summary>
     public unsafe void AutoCShow(int lenEntered, string itemList)
     {
-        fixed (byte* itemListPtr = Encoding.UTF8.GetBytes(itemList))
+        fixed (byte* itemListPtr = ToNativeString(itemList))
         {
             nint res = Win32.SendMessage(scintilla, SciMsg.SCI_AUTOCSHOW, lenEntered, (nint)itemListPtr);
         }
@@ -933,7 +958,7 @@ public class ScintillaGateway : IScintillaGateway
     /// <summary>Define a set of character that when typed cancel the auto-completion list. (Scintilla feature 2105)</summary>
     public unsafe void AutoCStops(string characterSet)
     {
-        fixed (byte* characterSetPtr = Encoding.UTF8.GetBytes(characterSet))
+        fixed (byte* characterSetPtr = ToNativeString(characterSet))
         {
             nint res = Win32.SendMessage(scintilla, SciMsg.SCI_AUTOCSTOPS, Unused, (nint)characterSetPtr);
         }
@@ -956,7 +981,7 @@ public class ScintillaGateway : IScintillaGateway
     /// <summary>Select the item in the auto-completion list that starts with a string. (Scintilla feature 2108)</summary>
     public unsafe void AutoCSelect(string text)
     {
-        fixed (byte* textPtr = Encoding.UTF8.GetBytes(text))
+        fixed (byte* textPtr = ToNativeString(text))
         {
             nint res = Win32.SendMessage(scintilla, SciMsg.SCI_AUTOCSELECT, Unused, (nint)textPtr);
         }
@@ -983,7 +1008,7 @@ public class ScintillaGateway : IScintillaGateway
     /// </summary>
     public unsafe void AutoCSetFillUps(string characterSet)
     {
-        fixed (byte* characterSetPtr = Encoding.UTF8.GetBytes(characterSet))
+        fixed (byte* characterSetPtr = ToNativeString(characterSet))
         {
             nint res = Win32.SendMessage(scintilla, SciMsg.SCI_AUTOCSETFILLUPS, Unused, (nint)characterSetPtr);
         }
@@ -1012,7 +1037,7 @@ public class ScintillaGateway : IScintillaGateway
     /// <summary>Display a list of strings and send notification when user chooses one. (Scintilla feature 2117)</summary>
     public unsafe void UserListShow(int listType, string itemList)
     {
-        fixed (byte* itemListPtr = Encoding.UTF8.GetBytes(itemList))
+        fixed (byte* itemListPtr = ToNativeString(itemList))
         {
             nint res = Win32.SendMessage(scintilla, SciMsg.SCI_USERLISTSHOW, listType, (nint)itemListPtr);
         }
@@ -1049,7 +1074,7 @@ public class ScintillaGateway : IScintillaGateway
     /// <summary>Register an XPM image for use in autocompletion lists. (Scintilla feature 2405)</summary>
     public unsafe void RegisterImage(int type, string xpmData)
     {
-        fixed (byte* xpmDataPtr = Encoding.UTF8.GetBytes(xpmData))
+        fixed (byte* xpmDataPtr = ToNativeString(xpmData))
         {
             nint res = Win32.SendMessage(scintilla, SciMsg.SCI_REGISTERIMAGE, type, (nint)xpmDataPtr);
         }
@@ -1284,12 +1309,7 @@ public class ScintillaGateway : IScintillaGateway
     /// </summary>
     public unsafe string GetLine(int line)
     {
-        byte[] textBuffer = new byte[10000];
-        fixed (byte* textPtr = textBuffer)
-        {
-            nint res = Win32.SendMessage(scintilla, SciMsg.SCI_GETLINE, line, (nint)textPtr);
-            return Encoding.UTF8.GetString(textBuffer).TrimEnd('\0');
-        }
+        return GetString(SciMsg.SCI_GETLINE, line);
     }
 
     /// <summary>Returns the number of lines in the document. There is always at least one. (Scintilla feature 2154)</summary>
@@ -1337,12 +1357,7 @@ public class ScintillaGateway : IScintillaGateway
     /// </summary>
     public unsafe string GetSelText()
     {
-        byte[] textBuffer = new byte[10000];
-        fixed (byte* textPtr = textBuffer)
-        {
-            nint res = Win32.SendMessage(scintilla, SciMsg.SCI_GETSELTEXT, Unused, (nint)textPtr);
-            return Encoding.UTF8.GetString(textBuffer).TrimEnd('\0');
-        }
+        return GetString(SciMsg.SCI_GETSELTEXT, Unused);
     }
 
     /// <summary>
@@ -1404,7 +1419,7 @@ public class ScintillaGateway : IScintillaGateway
     /// <summary>Replace the selected text with the argument text. (Scintilla feature 2170)</summary>
     public unsafe void ReplaceSel(string text)
     {
-        fixed (byte* textPtr = Encoding.UTF8.GetBytes(text))
+        fixed (byte* textPtr = ToNativeString(text))
         {
             nint res = Win32.SendMessage(scintilla, SciMsg.SCI_REPLACESEL, Unused, (nint)textPtr);
         }
@@ -1451,7 +1466,7 @@ public class ScintillaGateway : IScintillaGateway
     /// <summary>Replace the contents of the document with the argument text. (Scintilla feature 2181)</summary>
     public unsafe void SetText(string text)
     {
-        fixed (byte* textPtr = Encoding.UTF8.GetBytes(text))
+        fixed (byte* textPtr = ToNativeString(text))
         {
             nint res = Win32.SendMessage(scintilla, SciMsg.SCI_SETTEXT, Unused, (nint)textPtr);
         }
@@ -1465,12 +1480,7 @@ public class ScintillaGateway : IScintillaGateway
     /// </summary>
     public unsafe string GetText(int length)
     {
-        byte[] textBuffer = new byte[10000];
-        fixed (byte* textPtr = textBuffer)
-        {
-            nint res = Win32.SendMessage(scintilla, SciMsg.SCI_GETTEXT, length, (nint)textPtr);
-            return Encoding.UTF8.GetString(textBuffer).TrimEnd('\0');
-        }
+        return GetLimitedText(SciMsg.SCI_GETTEXT, length);
     }
 
     /// <summary>Retrieve the number of characters in the document. (Scintilla feature 2183)</summary>
@@ -1544,12 +1554,7 @@ public class ScintillaGateway : IScintillaGateway
     /// <summary>Retrieve the text in the target. (Scintilla feature 2687)</summary>
     public unsafe string GetTargetText()
     {
-        byte[] charactersBuffer = new byte[10000];
-        fixed (byte* charactersPtr = charactersBuffer)
-        {
-            nint res = Win32.SendMessage(scintilla, SciMsg.SCI_GETTARGETTEXT, Unused, (nint)charactersPtr);
-            return Encoding.UTF8.GetString(charactersBuffer).TrimEnd('\0');
-        }
+        return GetString(SciMsg.SCI_GETTARGETTEXT, Unused);
     }
 
     /// <summary>
@@ -1560,7 +1565,7 @@ public class ScintillaGateway : IScintillaGateway
     /// </summary>
     public unsafe int ReplaceTarget(int length, string text)
     {
-        fixed (byte* textPtr = Encoding.UTF8.GetBytes(text))
+        fixed (byte* textPtr = ToNativeString(text))
         {
             nint res = Win32.SendMessage(scintilla, SciMsg.SCI_REPLACETARGET, length, (nint)textPtr);
             return (int)res;
@@ -1578,7 +1583,7 @@ public class ScintillaGateway : IScintillaGateway
     /// </summary>
     public unsafe int ReplaceTargetRE(int length, string text)
     {
-        fixed (byte* textPtr = Encoding.UTF8.GetBytes(text))
+        fixed (byte* textPtr = ToNativeString(text))
         {
             nint res = Win32.SendMessage(scintilla, SciMsg.SCI_REPLACETARGETRE, length, (nint)textPtr);
             return (int)res;
@@ -1593,7 +1598,7 @@ public class ScintillaGateway : IScintillaGateway
     /// </summary>
     public unsafe int SearchInTarget(int length, string text)
     {
-        fixed (byte* textPtr = Encoding.UTF8.GetBytes(text))
+        fixed (byte* textPtr = ToNativeString(text))
         {
             nint res = Win32.SendMessage(scintilla, SciMsg.SCI_SEARCHINTARGET, length, (nint)textPtr);
             return (int)res;
@@ -1613,7 +1618,7 @@ public class ScintillaGateway : IScintillaGateway
     /// <summary>Show a call tip containing a definition near position pos. (Scintilla feature 2200)</summary>
     public unsafe void CallTipShow(Position pos, string definition)
     {
-        fixed (byte* definitionPtr = Encoding.UTF8.GetBytes(definition))
+        fixed (byte* definitionPtr = ToNativeString(definition))
         {
             nint res = Win32.SendMessage(scintilla, SciMsg.SCI_CALLTIPSHOW, pos.Value, (nint)definitionPtr);
         }
@@ -1907,7 +1912,7 @@ public class ScintillaGateway : IScintillaGateway
     /// </summary>
     public unsafe int TextWidth(int style, string text)
     {
-        fixed (byte* textPtr = Encoding.UTF8.GetBytes(text))
+        fixed (byte* textPtr = ToNativeString(text))
         {
             nint res = Win32.SendMessage(scintilla, SciMsg.SCI_TEXTWIDTH, style, (nint)textPtr);
             return (int)res;
@@ -1953,7 +1958,7 @@ public class ScintillaGateway : IScintillaGateway
     /// <summary>Append a string to the end of the document without changing the selection. (Scintilla feature 2282)</summary>
     public unsafe void AppendText(int length, string text)
     {
-        fixed (byte* textPtr = Encoding.UTF8.GetBytes(text))
+        fixed (byte* textPtr = ToNativeString(text))
         {
             nint res = Win32.SendMessage(scintilla, SciMsg.SCI_APPENDTEXT, length, (nint)textPtr);
         }
@@ -2019,12 +2024,7 @@ public class ScintillaGateway : IScintillaGateway
     /// </summary>
     public unsafe string GetTag(int tagNumber)
     {
-        byte[] tagValueBuffer = new byte[10000];
-        fixed (byte* tagValuePtr = tagValueBuffer)
-        {
-            nint res = Win32.SendMessage(scintilla, SciMsg.SCI_GETTAG, tagNumber, (nint)tagValuePtr);
-            return Encoding.UTF8.GetString(tagValueBuffer).TrimEnd('\0');
-        }
+        return GetString(SciMsg.SCI_GETTAG, tagNumber);
     }
 
     /// <summary>Make the target range start and end be the same as the selection range start and end. (Scintilla feature 2287)</summary>
@@ -2378,7 +2378,7 @@ public class ScintillaGateway : IScintillaGateway
     /// </summary>
     public unsafe int SearchNext(int flags, string text)
     {
-        fixed (byte* textPtr = Encoding.UTF8.GetBytes(text))
+        fixed (byte* textPtr = ToNativeString(text))
         {
             nint res = Win32.SendMessage(scintilla, SciMsg.SCI_SEARCHNEXT, flags, (nint)textPtr);
             return (int)res;
@@ -2392,7 +2392,7 @@ public class ScintillaGateway : IScintillaGateway
     /// </summary>
     public unsafe int SearchPrev(int flags, string text)
     {
-        fixed (byte* textPtr = Encoding.UTF8.GetBytes(text))
+        fixed (byte* textPtr = ToNativeString(text))
         {
             nint res = Win32.SendMessage(scintilla, SciMsg.SCI_SEARCHPREV, flags, (nint)textPtr);
             return (int)res;
@@ -2439,17 +2439,17 @@ public class ScintillaGateway : IScintillaGateway
     /// Starts with reference count of 1 and not selected into editor.
     /// (Scintilla feature 2375)
     /// </summary>
-    public int CreateDocument()
+    public nint CreateDocument()
     {
         nint res = Win32.SendMessage(scintilla, SciMsg.SCI_CREATEDOCUMENT, Unused, Unused);
-        return (int)res;
+        return res;
     }
 
     /// <summary>Extend life of document. (Scintilla feature 2376)</summary>
-    public void AddRefDocument(int doc) => _ = Win32.SendMessage(scintilla, SciMsg.SCI_ADDREFDOCUMENT, Unused, doc);
+    public void AddRefDocument(nint doc) => _ = Win32.SendMessage(scintilla, SciMsg.SCI_ADDREFDOCUMENT, Unused, doc);
 
     /// <summary>Release a reference to the document, deleting document if it fades to black. (Scintilla feature 2377)</summary>
-    public void ReleaseDocument(int doc) => _ = Win32.SendMessage(scintilla, SciMsg.SCI_RELEASEDOCUMENT, Unused, doc);
+    public void ReleaseDocument(nint doc) => _ = Win32.SendMessage(scintilla, SciMsg.SCI_RELEASEDOCUMENT, Unused, doc);
 
     /// <summary>Get which document modification events are sent to the container. (Scintilla feature 2378)</summary>
     public int GetModEventMask()
@@ -2676,7 +2676,7 @@ public class ScintillaGateway : IScintillaGateway
     /// <summary>Copy argument text to the clipboard. (Scintilla feature 2420)</summary>
     public unsafe void CopyText(int length, string text)
     {
-        fixed (byte* textPtr = Encoding.UTF8.GetBytes(text))
+        fixed (byte* textPtr = ToNativeString(text))
         {
             nint res = Win32.SendMessage(scintilla, SciMsg.SCI_COPYTEXT, length, (nint)textPtr);
         }
@@ -2773,7 +2773,7 @@ public class ScintillaGateway : IScintillaGateway
     /// </summary>
     public unsafe void SetWhitespaceChars(string characters)
     {
-        fixed (byte* charactersPtr = Encoding.UTF8.GetBytes(characters))
+        fixed (byte* charactersPtr = ToNativeString(characters))
         {
             nint res = Win32.SendMessage(scintilla, SciMsg.SCI_SETWHITESPACECHARS, Unused, (nint)charactersPtr);
         }
@@ -2782,12 +2782,7 @@ public class ScintillaGateway : IScintillaGateway
     /// <summary>Get the set of characters making up whitespace for when moving or selecting by word. (Scintilla feature 2647)</summary>
     public unsafe string GetWhitespaceChars()
     {
-        byte[] charactersBuffer = new byte[10000];
-        fixed (byte* charactersPtr = charactersBuffer)
-        {
-            nint res = Win32.SendMessage(scintilla, SciMsg.SCI_GETWHITESPACECHARS, Unused, (nint)charactersPtr);
-            return Encoding.UTF8.GetString(charactersBuffer).TrimEnd('\0');
-        }
+        return GetString(SciMsg.SCI_GETWHITESPACECHARS, Unused);
     }
 
     /// <summary>
@@ -2797,7 +2792,7 @@ public class ScintillaGateway : IScintillaGateway
     /// </summary>
     public unsafe void SetPunctuationChars(string characters)
     {
-        fixed (byte* charactersPtr = Encoding.UTF8.GetBytes(characters))
+        fixed (byte* charactersPtr = ToNativeString(characters))
         {
             nint res = Win32.SendMessage(scintilla, SciMsg.SCI_SETPUNCTUATIONCHARS, Unused, (nint)charactersPtr);
         }
@@ -2806,12 +2801,7 @@ public class ScintillaGateway : IScintillaGateway
     /// <summary>Get the set of characters making up punctuation characters (Scintilla feature 2649)</summary>
     public unsafe string GetPunctuationChars()
     {
-        byte[] charactersBuffer = new byte[10000];
-        fixed (byte* charactersPtr = charactersBuffer)
-        {
-            nint res = Win32.SendMessage(scintilla, SciMsg.SCI_GETPUNCTUATIONCHARS, Unused, (nint)charactersPtr);
-            return Encoding.UTF8.GetString(charactersBuffer).TrimEnd('\0');
-        }
+        return GetString(SciMsg.SCI_GETPUNCTUATIONCHARS, Unused);
     }
 
     /// <summary>Reset the set of characters for whitespace and word characters to the defaults. (Scintilla feature 2444)</summary>
@@ -2832,12 +2822,7 @@ public class ScintillaGateway : IScintillaGateway
     /// </summary>
     public unsafe string AutoCGetCurrentText()
     {
-        byte[] sBuffer = new byte[10000];
-        fixed (byte* sPtr = sBuffer)
-        {
-            nint res = Win32.SendMessage(scintilla, SciMsg.SCI_AUTOCGETCURRENTTEXT, Unused, (nint)sPtr);
-            return Encoding.UTF8.GetString(sBuffer).TrimEnd('\0');
-        }
+        return GetString(SciMsg.SCI_AUTOCGETCURRENTTEXT, Unused);
     }
 
     /// <summary>Set auto-completion case insensitive behaviour to either prefer case-sensitive matches or have no preference. (Scintilla feature 2634)</summary>
@@ -2880,12 +2865,7 @@ public class ScintillaGateway : IScintillaGateway
     /// </summary>
     public unsafe string TargetAsUTF8()
     {
-        byte[] sBuffer = new byte[10000];
-        fixed (byte* sPtr = sBuffer)
-        {
-            nint res = Win32.SendMessage(scintilla, SciMsg.SCI_TARGETASUTF8, Unused, (nint)sPtr);
-            return Encoding.UTF8.GetString(sBuffer).TrimEnd('\0');
-        }
+        return GetString(SciMsg.SCI_TARGETASUTF8, Unused);
     }
 
     /// <summary>
@@ -2903,14 +2883,9 @@ public class ScintillaGateway : IScintillaGateway
     /// </summary>
     public unsafe string EncodedFromUTF8(string utf8)
     {
-        fixed (byte* utf8Ptr = Encoding.UTF8.GetBytes(utf8))
+        fixed (byte* utf8Ptr = ToNativeString(utf8))
         {
-            byte[] encodedBuffer = new byte[10000];
-            fixed (byte* encodedPtr = encodedBuffer)
-            {
-                nint res = Win32.SendMessage(scintilla, SciMsg.SCI_ENCODEDFROMUTF8, (nint)utf8Ptr, (nint)encodedPtr);
-                return Encoding.UTF8.GetString(encodedBuffer).TrimEnd('\0');
-            }
+            return GetString(SciMsg.SCI_ENCODEDFROMUTF8, (nint)utf8Ptr);
         }
     }
 
@@ -3114,7 +3089,7 @@ public class ScintillaGateway : IScintillaGateway
     /// <summary>Set the text in the text margin for a line (Scintilla feature 2530)</summary>
     public unsafe void MarginSetText(int line, string text)
     {
-        fixed (byte* textPtr = Encoding.UTF8.GetBytes(text))
+        fixed (byte* textPtr = ToNativeString(text))
         {
             nint res = Win32.SendMessage(scintilla, SciMsg.SCI_MARGINSETTEXT, line, (nint)textPtr);
         }
@@ -3123,12 +3098,7 @@ public class ScintillaGateway : IScintillaGateway
     /// <summary>Get the text in the text margin for a line (Scintilla feature 2531)</summary>
     public unsafe string MarginGetText(int line)
     {
-        byte[] textBuffer = new byte[10000];
-        fixed (byte* textPtr = textBuffer)
-        {
-            nint res = Win32.SendMessage(scintilla, SciMsg.SCI_MARGINGETTEXT, line, (nint)textPtr);
-            return Encoding.UTF8.GetString(textBuffer).TrimEnd('\0');
-        }
+        return GetString(SciMsg.SCI_MARGINGETTEXT, line);
     }
 
     /// <summary>Set the style number for the text margin for a line (Scintilla feature 2532)</summary>
@@ -3144,7 +3114,7 @@ public class ScintillaGateway : IScintillaGateway
     /// <summary>Set the style in the text margin for a line (Scintilla feature 2534)</summary>
     public unsafe void MarginSetStyles(int line, string styles)
     {
-        fixed (byte* stylesPtr = Encoding.UTF8.GetBytes(styles))
+        fixed (byte* stylesPtr = ToRawBytes(styles))
         {
             nint res = Win32.SendMessage(scintilla, SciMsg.SCI_MARGINSETSTYLES, line, (nint)stylesPtr);
         }
@@ -3153,12 +3123,7 @@ public class ScintillaGateway : IScintillaGateway
     /// <summary>Get the styles in the text margin for a line (Scintilla feature 2535)</summary>
     public unsafe string MarginGetStyles(int line)
     {
-        byte[] stylesBuffer = new byte[10000];
-        fixed (byte* stylesPtr = stylesBuffer)
-        {
-            nint res = Win32.SendMessage(scintilla, SciMsg.SCI_MARGINGETSTYLES, line, (nint)stylesPtr);
-            return Encoding.UTF8.GetString(stylesBuffer).TrimEnd('\0');
-        }
+        return GetRawString(SciMsg.SCI_MARGINGETSTYLES, line);
     }
 
     /// <summary>Clear the margin text on all lines (Scintilla feature 2536)</summary>
@@ -3187,7 +3152,7 @@ public class ScintillaGateway : IScintillaGateway
     /// <summary>Set the annotation text for a line (Scintilla feature 2540)</summary>
     public unsafe void AnnotationSetText(int line, string text)
     {
-        fixed (byte* textPtr = Encoding.UTF8.GetBytes(text))
+        fixed (byte* textPtr = ToNativeString(text))
         {
             nint res = Win32.SendMessage(scintilla, SciMsg.SCI_ANNOTATIONSETTEXT, line, (nint)textPtr);
         }
@@ -3196,12 +3161,7 @@ public class ScintillaGateway : IScintillaGateway
     /// <summary>Get the annotation text for a line (Scintilla feature 2541)</summary>
     public unsafe string AnnotationGetText(int line)
     {
-        byte[] textBuffer = new byte[10000];
-        fixed (byte* textPtr = textBuffer)
-        {
-            nint res = Win32.SendMessage(scintilla, SciMsg.SCI_ANNOTATIONGETTEXT, line, (nint)textPtr);
-            return Encoding.UTF8.GetString(textBuffer).TrimEnd('\0');
-        }
+        return GetString(SciMsg.SCI_ANNOTATIONGETTEXT, line);
     }
 
     /// <summary>Set the style number for the annotations for a line (Scintilla feature 2542)</summary>
@@ -3217,7 +3177,7 @@ public class ScintillaGateway : IScintillaGateway
     /// <summary>Set the annotation styles for a line (Scintilla feature 2544)</summary>
     public unsafe void AnnotationSetStyles(int line, string styles)
     {
-        fixed (byte* stylesPtr = Encoding.UTF8.GetBytes(styles))
+        fixed (byte* stylesPtr = ToRawBytes(styles))
         {
             nint res = Win32.SendMessage(scintilla, SciMsg.SCI_ANNOTATIONSETSTYLES, line, (nint)stylesPtr);
         }
@@ -3226,12 +3186,7 @@ public class ScintillaGateway : IScintillaGateway
     /// <summary>Get the annotation styles for a line (Scintilla feature 2545)</summary>
     public unsafe string AnnotationGetStyles(int line)
     {
-        byte[] stylesBuffer = new byte[10000];
-        fixed (byte* stylesPtr = stylesBuffer)
-        {
-            nint res = Win32.SendMessage(scintilla, SciMsg.SCI_ANNOTATIONGETSTYLES, line, (nint)stylesPtr);
-            return Encoding.UTF8.GetString(stylesBuffer).TrimEnd('\0');
-        }
+        return GetRawString(SciMsg.SCI_ANNOTATIONGETSTYLES, line);
     }
 
     /// <summary>Get the number of annotation lines for a line (Scintilla feature 2546)</summary>
@@ -3612,7 +3567,7 @@ public class ScintillaGateway : IScintillaGateway
     /// </summary>
     public unsafe void MarkerDefineRGBAImage(int markerNumber, string pixels)
     {
-        fixed (byte* pixelsPtr = Encoding.UTF8.GetBytes(pixels))
+        fixed (byte* pixelsPtr = ToRawBytes(pixels))
         {
             nint res = Win32.SendMessage(scintilla, SciMsg.SCI_MARKERDEFINERGBAIMAGE, markerNumber, (nint)pixelsPtr);
         }
@@ -3625,7 +3580,7 @@ public class ScintillaGateway : IScintillaGateway
     /// </summary>
     public unsafe void RegisterRGBAImage(int type, string pixels)
     {
-        fixed (byte* pixelsPtr = Encoding.UTF8.GetBytes(pixels))
+        fixed (byte* pixelsPtr = ToRawBytes(pixels))
         {
             nint res = Win32.SendMessage(scintilla, SciMsg.SCI_REGISTERRGBAIMAGE, type, (nint)pixelsPtr);
         }
@@ -3648,10 +3603,10 @@ public class ScintillaGateway : IScintillaGateway
     }
 
     /// <summary>Create an ILoader*. (Scintilla feature 2632)</summary>
-    public int CreateLoader(int bytes)
+    public nint CreateLoader(int bytes)
     {
         nint res = Win32.SendMessage(scintilla, SciMsg.SCI_CREATELOADER, bytes, Unused);
-        return (int)res;
+        return res;
     }
 
     /// <summary>On OS X, show a find indicator. (Scintilla feature 2640)</summary>
@@ -3703,9 +3658,9 @@ public class ScintillaGateway : IScintillaGateway
     /// <summary>Set the way a character is drawn. (Scintilla feature 2665)</summary>
     public unsafe void SetRepresentation(string encodedCharacter, string representation)
     {
-        fixed (byte* encodedCharacterPtr = Encoding.UTF8.GetBytes(encodedCharacter))
+        fixed (byte* encodedCharacterPtr = ToNativeString(encodedCharacter))
         {
-            fixed (byte* representationPtr = Encoding.UTF8.GetBytes(representation))
+            fixed (byte* representationPtr = ToNativeString(representation))
             {
                 nint res = Win32.SendMessage(scintilla, SciMsg.SCI_SETREPRESENTATION, (nint)encodedCharacterPtr, (nint)representationPtr);
             }
@@ -3719,21 +3674,16 @@ public class ScintillaGateway : IScintillaGateway
     /// </summary>
     public unsafe string GetRepresentation(string encodedCharacter)
     {
-        fixed (byte* encodedCharacterPtr = Encoding.UTF8.GetBytes(encodedCharacter))
+        fixed (byte* encodedCharacterPtr = ToNativeString(encodedCharacter))
         {
-            byte[] representationBuffer = new byte[10000];
-            fixed (byte* representationPtr = representationBuffer)
-            {
-                nint res = Win32.SendMessage(scintilla, SciMsg.SCI_GETREPRESENTATION, (nint)encodedCharacterPtr, (nint)representationPtr);
-                return Encoding.UTF8.GetString(representationBuffer).TrimEnd('\0');
-            }
+            return GetString(SciMsg.SCI_GETREPRESENTATION, (nint)encodedCharacterPtr);
         }
     }
 
     /// <summary>Remove a character representation. (Scintilla feature 2667)</summary>
     public unsafe void ClearRepresentation(string encodedCharacter)
     {
-        fixed (byte* encodedCharacterPtr = Encoding.UTF8.GetBytes(encodedCharacter))
+        fixed (byte* encodedCharacterPtr = ToNativeString(encodedCharacter))
         {
             nint res = Win32.SendMessage(scintilla, SciMsg.SCI_CLEARREPRESENTATION, (nint)encodedCharacterPtr, Unused);
         }
@@ -3761,9 +3711,9 @@ public class ScintillaGateway : IScintillaGateway
     /// <summary>Set up a value that may be used by a lexer for some optional feature. (Scintilla feature 4004)</summary>
     public unsafe void SetProperty(string key, string value)
     {
-        fixed (byte* keyPtr = Encoding.UTF8.GetBytes(key))
+        fixed (byte* keyPtr = ToNativeString(key))
         {
-            fixed (byte* valuePtr = Encoding.UTF8.GetBytes(value))
+            fixed (byte* valuePtr = ToNativeString(value))
             {
                 nint res = Win32.SendMessage(scintilla, SciMsg.SCI_SETPROPERTY, (nint)keyPtr, (nint)valuePtr);
             }
@@ -3773,7 +3723,7 @@ public class ScintillaGateway : IScintillaGateway
     /// <summary>Set up the key words used by the lexer. (Scintilla feature 4005)</summary>
     public unsafe void SetKeyWords(int keywordSet, string keyWords)
     {
-        fixed (byte* keyWordsPtr = Encoding.UTF8.GetBytes(keyWords))
+        fixed (byte* keyWordsPtr = ToNativeString(keyWords))
         {
             nint res = Win32.SendMessage(scintilla, SciMsg.SCI_SETKEYWORDS, keywordSet, (nint)keyWordsPtr);
         }
@@ -3782,7 +3732,7 @@ public class ScintillaGateway : IScintillaGateway
     /// <summary>Set the lexing language of the document based on string name. (Scintilla feature 4006)</summary>
     public unsafe void SetLexerLanguage(string language)
     {
-        fixed (byte* languagePtr = Encoding.UTF8.GetBytes(language))
+        fixed (byte* languagePtr = ToNativeString(language))
         {
             nint res = Win32.SendMessage(scintilla, SciMsg.SCI_SETLEXERLANGUAGE, Unused, (nint)languagePtr);
         }
@@ -3791,7 +3741,7 @@ public class ScintillaGateway : IScintillaGateway
     /// <summary>Load a lexer library (dll / so). (Scintilla feature 4007)</summary>
     public unsafe void LoadLexerLibrary(string path)
     {
-        fixed (byte* pathPtr = Encoding.UTF8.GetBytes(path))
+        fixed (byte* pathPtr = ToNativeString(path))
         {
             nint res = Win32.SendMessage(scintilla, SciMsg.SCI_LOADLEXERLIBRARY, Unused, (nint)pathPtr);
         }
@@ -3804,14 +3754,9 @@ public class ScintillaGateway : IScintillaGateway
     /// </summary>
     public unsafe string GetProperty(string key)
     {
-        fixed (byte* keyPtr = Encoding.UTF8.GetBytes(key))
+        fixed (byte* keyPtr = ToNativeString(key))
         {
-            byte[] bufBuffer = new byte[10000];
-            fixed (byte* bufPtr = bufBuffer)
-            {
-                nint res = Win32.SendMessage(scintilla, SciMsg.SCI_GETPROPERTY, (nint)keyPtr, (nint)bufPtr);
-                return Encoding.UTF8.GetString(bufBuffer).TrimEnd('\0');
-            }
+            return GetString(SciMsg.SCI_GETPROPERTY, (nint)keyPtr);
         }
     }
 
@@ -3823,14 +3768,9 @@ public class ScintillaGateway : IScintillaGateway
     /// </summary>
     public unsafe string GetPropertyExpanded(string key)
     {
-        fixed (byte* keyPtr = Encoding.UTF8.GetBytes(key))
+        fixed (byte* keyPtr = ToNativeString(key))
         {
-            byte[] bufBuffer = new byte[10000];
-            fixed (byte* bufPtr = bufBuffer)
-            {
-                nint res = Win32.SendMessage(scintilla, SciMsg.SCI_GETPROPERTYEXPANDED, (nint)keyPtr, (nint)bufPtr);
-                return Encoding.UTF8.GetString(bufBuffer).TrimEnd('\0');
-            }
+            return GetString(SciMsg.SCI_GETPROPERTYEXPANDED, (nint)keyPtr);
         }
     }
 
@@ -3841,7 +3781,7 @@ public class ScintillaGateway : IScintillaGateway
     /// </summary>
     public unsafe int GetPropertyInt(string key)
     {
-        fixed (byte* keyPtr = Encoding.UTF8.GetBytes(key))
+        fixed (byte* keyPtr = ToNativeString(key))
         {
             nint res = Win32.SendMessage(scintilla, SciMsg.SCI_GETPROPERTYINT, (nint)keyPtr, Unused);
             return (int)res;
@@ -3863,19 +3803,14 @@ public class ScintillaGateway : IScintillaGateway
     /// </summary>
     public unsafe string GetLexerLanguage()
     {
-        byte[] textBuffer = new byte[10000];
-        fixed (byte* textPtr = textBuffer)
-        {
-            nint res = Win32.SendMessage(scintilla, SciMsg.SCI_GETLEXERLANGUAGE, Unused, (nint)textPtr);
-            return Encoding.UTF8.GetString(textBuffer).TrimEnd('\0');
-        }
+        return GetString(SciMsg.SCI_GETLEXERLANGUAGE, Unused);
     }
 
     /// <summary>For private communication between an application and a known lexer. (Scintilla feature 4013)</summary>
-    public int PrivateLexerCall(int operation, int pointer)
+    public nint PrivateLexerCall(int operation, nint pointer)
     {
         nint res = Win32.SendMessage(scintilla, SciMsg.SCI_PRIVATELEXERCALL, operation, pointer);
-        return (int)res;
+        return res;
     }
 
     /// <summary>
@@ -3885,18 +3820,13 @@ public class ScintillaGateway : IScintillaGateway
     /// </summary>
     public unsafe string PropertyNames()
     {
-        byte[] namesBuffer = new byte[10000];
-        fixed (byte* namesPtr = namesBuffer)
-        {
-            nint res = Win32.SendMessage(scintilla, SciMsg.SCI_PROPERTYNAMES, Unused, (nint)namesPtr);
-            return Encoding.UTF8.GetString(namesBuffer).TrimEnd('\0');
-        }
+        return GetString(SciMsg.SCI_PROPERTYNAMES, Unused);
     }
 
     /// <summary>Retrieve the type of a property. (Scintilla feature 4015)</summary>
     public unsafe int PropertyType(string name)
     {
-        fixed (byte* namePtr = Encoding.UTF8.GetBytes(name))
+        fixed (byte* namePtr = ToNativeString(name))
         {
             nint res = Win32.SendMessage(scintilla, SciMsg.SCI_PROPERTYTYPE, (nint)namePtr, Unused);
             return (int)res;
@@ -3910,14 +3840,9 @@ public class ScintillaGateway : IScintillaGateway
     /// </summary>
     public unsafe string DescribeProperty(string name)
     {
-        fixed (byte* namePtr = Encoding.UTF8.GetBytes(name))
+        fixed (byte* namePtr = ToNativeString(name))
         {
-            byte[] descriptionBuffer = new byte[10000];
-            fixed (byte* descriptionPtr = descriptionBuffer)
-            {
-                nint res = Win32.SendMessage(scintilla, SciMsg.SCI_DESCRIBEPROPERTY, (nint)namePtr, (nint)descriptionPtr);
-                return Encoding.UTF8.GetString(descriptionBuffer).TrimEnd('\0');
-            }
+            return GetString(SciMsg.SCI_DESCRIBEPROPERTY, (nint)namePtr);
         }
     }
 
@@ -3928,12 +3853,7 @@ public class ScintillaGateway : IScintillaGateway
     /// </summary>
     public unsafe string DescribeKeyWordSets()
     {
-        byte[] descriptionsBuffer = new byte[10000];
-        fixed (byte* descriptionsPtr = descriptionsBuffer)
-        {
-            nint res = Win32.SendMessage(scintilla, SciMsg.SCI_DESCRIBEKEYWORDSETS, Unused, (nint)descriptionsPtr);
-            return Encoding.UTF8.GetString(descriptionsBuffer).TrimEnd('\0');
-        }
+        return GetString(SciMsg.SCI_DESCRIBEKEYWORDSETS, Unused);
     }
 
     /// <summary>
@@ -3988,7 +3908,7 @@ public class ScintillaGateway : IScintillaGateway
     /// <summary>Set the identifiers that are shown in a particular style (Scintilla feature 4024)</summary>
     public unsafe void SetIdentifiers(int style, string identifiers)
     {
-        fixed (byte* identifiersPtr = Encoding.UTF8.GetBytes(identifiers))
+        fixed (byte* identifiersPtr = ToNativeString(identifiers))
         {
             nint res = Win32.SendMessage(scintilla, SciMsg.SCI_SETIDENTIFIERS, style, (nint)identifiersPtr);
         }
@@ -4012,12 +3932,7 @@ public class ScintillaGateway : IScintillaGateway
     /// </summary>
     public unsafe string GetSubStyleBases()
     {
-        byte[] stylesBuffer = new byte[10000];
-        fixed (byte* stylesPtr = stylesBuffer)
-        {
-            nint res = Win32.SendMessage(scintilla, SciMsg.SCI_GETSUBSTYLEBASES, Unused, (nint)stylesPtr);
-            return Encoding.UTF8.GetString(stylesBuffer).TrimEnd('\0');
-        }
+        return GetRawString(SciMsg.SCI_GETSUBSTYLEBASES, Unused);
     }
 
     /// <summary>

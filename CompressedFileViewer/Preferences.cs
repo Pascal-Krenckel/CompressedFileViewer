@@ -237,13 +237,6 @@ public class Preferences(bool decompressAll)
     /// <returns>The compression settings for the file.</returns>
     public CompressionSettings? GetCompressionBySuffix(string? path) => EnabledCompressionAlgorithms.FirstOrDefault(comp => comp.Extensions.Any(ext => path?.EndsWith(ext, StringComparison.OrdinalIgnoreCase) ?? false));
 
-    /// <summary>
-    /// Gets the compression settings for a file based by extension.
-    /// </summary>
-    /// <param name="path">The file path to get the compression settings for.</param>
-    /// <returns>The compression settings for the file.</returns>
-    public CompressionSettings? GetCompressionBySuffix(StringBuilder path) => GetCompressionBySuffix(path.ToString());
-
     #endregion
 
     #region Compression Algorithms

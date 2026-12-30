@@ -2,6 +2,7 @@
 using System.Runtime.InteropServices;
 
 namespace CompressedFileViewer.PluginInfrastructure;
+
 /// <summary>
 /// Colours are set using the RGB format (Red, Green, Blue). The intensity of each colour is set in the range 0 to 255.
 /// If you have three such intensities, they are combined as: red | (green &lt;&lt; 8) | (blue &lt;&lt; 16).
@@ -28,11 +29,11 @@ public class Colour
     public Colour(int red, int green, int blue)
     {
         if (red is > 255 or < 0)
-            throw new ArgumentOutOfRangeException("red", "must be 0-255");
+            throw new ArgumentOutOfRangeException(nameof(red), "must be 0-255");
         if (green is > 255 or < 0)
-            throw new ArgumentOutOfRangeException("green", "must be 0-255");
+            throw new ArgumentOutOfRangeException(nameof(green), "must be 0-255");
         if (blue is > 255 or < 0)
-            throw new ArgumentOutOfRangeException("blue", "must be 0-255");
+            throw new ArgumentOutOfRangeException(nameof(blue), "must be 0-255");
         Red = red;
         Green = green;
         Blue = blue;
@@ -63,7 +64,12 @@ public class Position(int pos) : IEquatable<Position>
 
     public static Position operator -(Position a, Position b) => new(a.Value - b.Value);
 
-    public static bool operator ==(Position a, Position b) => ReferenceEquals(a, b) || (a is not null && b is not null && a.Value == b.Value);
+    public static bool operator ==(Position a, Position b)
+    {
+        if (ReferenceEquals(a, b))
+            return true;
+        return a is not null && b is not null && a.Value == b.Value;
+    }
 
     public static bool operator !=(Position a, Position b) => !(a == b);
 
@@ -75,11 +81,16 @@ public class Position(int pos) : IEquatable<Position>
 
     public static Position Max(Position a, Position b) => a > b ? a : b;
 
-    public override string ToString() => "Postion: " + Value;
+    public override string ToString() => "Position: " + Value;
 
     public bool Equals(Position? other) => other is not null && (ReferenceEquals(this, other) || Value == other.Value);
 
-    public override bool Equals(object? obj) => obj is not null && (ReferenceEquals(this, obj) || (obj.GetType() == GetType() && Equals((Position)obj)));
+    public override bool Equals(object? obj)
+    {
+        if (obj is null)
+            return false;
+        return ReferenceEquals(this, obj) || obj.GetType() == GetType() && Equals((Position)obj);
+    }
 
     public override int GetHashCode() => Value;
 }
@@ -108,7 +119,7 @@ public class KeyModifier(SciMsg SCK_KeyCode, SciMsg SCMOD_modifier)
 {
     private readonly int value = (int)SCK_KeyCode | ((int)SCMOD_modifier << 16);
 
-    public int Value => Value;
+    public int Value => value;
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -131,39 +142,42 @@ public class TextRange : IDisposable
 
     public TextRange(CharacterRange chrRange, int stringCapacity)
     {
-        _sciTextRange.chrg = chrRange;
+        _sciTextRange.cpMin = chrRange.cpMin;
+        _sciTextRange.cpMax = chrRange.cpMax;
         _sciTextRange.lpstrText = Marshal.AllocHGlobal(stringCapacity);
     }
     public TextRange(int cpmin, int cpmax, int stringCapacity)
     {
-        _sciTextRange.chrg.cpMin = cpmin;
-        _sciTextRange.chrg.cpMax = cpmax;
+        _sciTextRange.cpMin = cpmin;
+        _sciTextRange.cpMax = cpmax;
         _sciTextRange.lpstrText = Marshal.AllocHGlobal(stringCapacity);
     }
 
     [StructLayout(LayoutKind.Sequential)]
     private struct Sci_TextRange
     {
-        public CharacterRange chrg;
+        // pointer sized in Scintilla, in contrast to CharacterRange
+        public nint cpMin;
+        public nint cpMax;
         public nint lpstrText;
     }
 
-    public nint NativePointer { get { _initNativeStruct(); return _ptrSciTextRange; } }
+    public nint NativePointer { get { InitNativeStruct(); return _ptrSciTextRange; } }
 
-    public string lpstrText { get { _readNativeStruct(); return Marshal.PtrToStringAnsi(_sciTextRange.lpstrText)!; } }
+    public string Text { get { ReadNativeStruct(); return Marshal.PtrToStringUTF8(_sciTextRange.lpstrText)!; } }
 
-    public CharacterRange chrg { get { _readNativeStruct(); return _sciTextRange.chrg; } set { _sciTextRange.chrg = value; _initNativeStruct(); } }
+    public CharacterRange Range { get { ReadNativeStruct(); return new CharacterRange((int)_sciTextRange.cpMin, (int)_sciTextRange.cpMax); } set { _sciTextRange.cpMin = value.cpMin; _sciTextRange.cpMax = value.cpMax; InitNativeStruct(); } }
 
-    private void _initNativeStruct()
+    private void InitNativeStruct()
     {
-        if (_ptrSciTextRange == nint.Zero)
-            _ptrSciTextRange = Marshal.AllocHGlobal(Marshal.SizeOf(_sciTextRange));
+        if (_ptrSciTextRange == IntPtr.Zero)
+            _ptrSciTextRange = Marshal.AllocHGlobal(Marshal.SizeOf<Sci_TextRange>());
         Marshal.StructureToPtr(_sciTextRange, _ptrSciTextRange, false);
     }
 
-    private void _readNativeStruct()
+    private void ReadNativeStruct()
     {
-        if (_ptrSciTextRange != nint.Zero)
+        if (_ptrSciTextRange != IntPtr.Zero)
             _sciTextRange = Marshal.PtrToStructure<Sci_TextRange>(_ptrSciTextRange)!;
     }
 
@@ -171,11 +185,12 @@ public class TextRange : IDisposable
     {
         if (!_disposed)
         {
-            if (_sciTextRange.lpstrText != nint.Zero)
+            if (_sciTextRange.lpstrText != IntPtr.Zero)
                 Marshal.FreeHGlobal(_sciTextRange.lpstrText);
-            if (_ptrSciTextRange != nint.Zero)
+            if (_ptrSciTextRange != IntPtr.Zero)
                 Marshal.FreeHGlobal(_ptrSciTextRange);
             _disposed = true;
+            GC.SuppressFinalize(this);
         }
     }
 

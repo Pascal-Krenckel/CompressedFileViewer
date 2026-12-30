@@ -1,11 +1,219 @@
 ﻿// NPP plugin platform for .Net v0.94.00 by Kasper B. Graversen etc.
 using System.Drawing;
 using System.Runtime.InteropServices;
-using System.Text;
 
 namespace CompressedFileViewer.PluginInfrastructure;
-public class Win32
+
+public partial class Win32
 {
+
+    private static partial class User32
+    {
+        [StructLayout(LayoutKind.Sequential)]
+        internal struct Point(int x, int y)
+        {
+            public int x = x;
+            public int y = y;
+
+            public static implicit operator Point(System.Drawing.Point pt) => new(pt.X, pt.Y);
+            public static implicit operator System.Drawing.Point(Point pt) => new(pt.x, pt.y);
+        }
+#if NET7_0_OR_GREATER
+
+        //
+        // Raw pointer version (most flexible)
+        //
+        [LibraryImport(nameof(User32), EntryPoint = "SendMessageW")]
+        internal static partial nint SendMessageW(
+            nint hWnd,
+            uint msg,
+            nint wParam,
+            nint lParam);
+
+        [LibraryImport(nameof(User32), EntryPoint = "SendMessageW")]
+        internal static partial nint SendMessageW(
+    nint hWnd,
+    uint msg,
+    nint wParam,
+    out nint lParam);
+
+        //
+        // UTF-16 string input (read-only)
+        //
+        [LibraryImport(
+            nameof(User32),
+            EntryPoint = "SendMessageW",
+            StringMarshalling = StringMarshalling.Utf16)]
+        internal static partial nint SendMessageW(
+            nint hWnd,
+            uint msg,
+            nint wParam,
+            string lParam);
+
+        //
+        // Writable UTF-16 buffer (char[])
+        //
+        [LibraryImport(
+            nameof(User32),
+            EntryPoint = "SendMessageW",
+            StringMarshalling = StringMarshalling.Utf16)]
+        internal static partial nint SendMessageW(
+            nint hWnd,
+            uint msg,
+            nint wParam,
+            [Out] char[] lParam);
+
+        //
+        // Unsafe pointer version
+        //
+        [LibraryImport(nameof(User32), EntryPoint = "SendMessageW")]
+        internal static unsafe partial nint SendMessageW(
+            nint hWnd,
+            uint msg,
+            nint wParam,
+            char* lParam);
+
+        //
+        // Integer lParam overloads
+        //
+        [LibraryImport(nameof(User32), EntryPoint = "SendMessageW")]
+        internal static partial nint SendMessageW(
+            nint hWnd,
+            uint msg,
+            nint wParam,
+            int lParam);
+
+        [LibraryImport(nameof(User32), EntryPoint = "SendMessageW")]
+        internal static partial nint SendMessageW(
+            nint hWnd,
+            uint msg,
+            nint wParam,
+            uint lParam);
+
+        [LibraryImport(nameof(User32), EntryPoint = "SendMessageW")]
+        internal static partial nint SendMessageW(
+            nint hWnd,
+            uint msg,
+            nint wParam,
+            long lParam);
+
+        [LibraryImport(nameof(User32), EntryPoint = "SendMessageW")]
+        internal static partial nint SendMessageW(
+            nint hWnd,
+            uint msg,
+            nint wParam,
+            ulong lParam);
+
+        [LibraryImport(nameof(User32))]
+        internal static partial nint GetMenu(nint hWnd);
+
+        [LibraryImport(nameof(User32))]
+        internal static partial int CheckMenuItem(
+            nint hMenu,
+            int uIDCheckItem,
+            int uCheck);
+
+        [LibraryImport(nameof(User32))]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        internal static partial bool ClientToScreen(
+            nint hWnd,
+            ref Point lpPoint);
+
+        [LibraryImport(nameof(User32))]
+        internal static partial int GetScrollInfo(
+            nint hwnd,
+            int nBar,
+            ref ScrollInfo scrollInfo);
+
+#else
+
+        [DllImport(nameof(User32), EntryPoint = "SendMessageW")]
+    internal static extern nint SendMessageW(
+        nint hWnd,
+        uint msg,
+        nint wParam,
+        nint lParam);
+        
+    [DllImport(nameof(User32), EntryPoint = "SendMessageW")]
+    internal static extern nint SendMessageW(
+        nint hWnd,
+        uint msg,
+        nint wParam,
+        out nint lParam);
+
+    [DllImport(nameof(User32), EntryPoint = "SendMessageW", CharSet = CharSet.Unicode)]
+    internal static extern nint SendMessageW(
+        nint hWnd,
+        uint msg,
+        nint wParam,
+        string lParam);
+
+    [DllImport(nameof(User32), EntryPoint = "SendMessageW", CharSet = CharSet.Unicode)]
+    internal static extern nint SendMessageW(
+        nint hWnd,
+        uint msg,
+        nint wParam,
+        [Out] char[] lParam);
+
+    [DllImport(nameof(User32), EntryPoint = "SendMessageW")]
+    internal static extern unsafe nint SendMessageW(
+        nint hWnd,
+        uint msg,
+        nint wParam,
+        char* lParam);
+
+    [DllImport(nameof(User32), EntryPoint = "SendMessageW")]
+    internal static extern nint SendMessageW(
+        nint hWnd,
+        uint msg,
+        nint wParam,
+        int lParam);
+
+    [DllImport(nameof(User32), EntryPoint = "SendMessageW")]
+    internal static extern nint SendMessageW(
+        nint hWnd,
+        uint msg,
+        nint wParam,
+        uint lParam);
+
+    [DllImport(nameof(User32), EntryPoint = "SendMessageW")]
+    internal static extern nint SendMessageW(
+        nint hWnd,
+        uint msg,
+        nint wParam,
+        long lParam);
+
+    [DllImport(nameof(User32), EntryPoint = "SendMessageW")]
+    internal static extern nint SendMessageW(
+        nint hWnd,
+        uint msg,
+        nint wParam,
+        ulong lParam);
+
+          [DllImport(nameof(User32))]
+    internal static extern nint GetMenu(nint hWnd);
+
+    [DllImport(nameof(User32))]
+    internal static extern int CheckMenuItem(
+        nint hMenu,
+        int uIDCheckItem,
+        int uCheck);
+
+    [DllImport(nameof(User32))]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool ClientToScreen(
+        nint hWnd,
+        ref Point lpPoint);
+
+    [DllImport(nameof(User32))]
+    internal static extern int GetScrollInfo(
+        nint hwnd,
+        int nBar,
+        ref ScrollInfo scrollInfo);
+
+#endif
+    }
+
     /// <summary>
     /// Get the scroll information of a scroll bar or window with scroll bar
     /// @see https://msdn.microsoft.com/en-us/library/windows/desktop/bb787537(v=vs.85).aspx
@@ -82,8 +290,7 @@ public class Win32
     /// If gateways are missing or incomplete, please help extend them and send your code to the project 
     /// at https://github.com/kbilsted/NotepadPlusPlusPluginPack.Net
     /// </summary>
-    [DllImport("user32")]
-    public static extern nint SendMessage(nint hWnd, uint Msg, nint wParam, [MarshalAs(UnmanagedType.LPWStr)] string lParam);
+    public static nint SendMessage(nint hWnd, uint Msg, nint wParam, string lParam) => User32.SendMessageW(hWnd, Msg, wParam, lParam);
 
     /// <summary>
     /// You should try to avoid calling this method in your plugin code. Rather use one of the gateways such as 
@@ -91,8 +298,7 @@ public class Win32
     /// If gateways are missing or incomplete, please help extend them and send your code to the project 
     /// at https://github.com/kbilsted/NotepadPlusPlusPluginPack.Net
     /// </summary>
-    [DllImport("user32")]
-    public static extern nint SendMessage(nint hWnd, uint Msg, nint wParam, [MarshalAs(UnmanagedType.LPWStr)] StringBuilder lParam);
+    public static nint SendMessage(nint hWnd, uint Msg, nint wParam, char[] lParam) => User32.SendMessageW(hWnd, Msg, wParam, lParam);
 
     /// <summary>
     /// You should try to avoid calling this method in your plugin code. Rather use one of the gateways such as 
@@ -100,8 +306,7 @@ public class Win32
     /// If gateways are missing or incomplete, please help extend them and send your code to the project 
     /// at https://github.com/kbilsted/NotepadPlusPlusPluginPack.Net
     /// </summary>
-    [DllImport("user32")]
-    public static extern nint SendMessage(nint hWnd, uint Msg, nint wParam, nint lParam);
+    public static nint SendMessage(nint hWnd, uint Msg, nint wParam, nint lParam) => User32.SendMessageW(hWnd, Msg, wParam, lParam);
 
     /// <summary>
     /// You should try to avoid calling this method in your plugin code. Rather use one of the gateways such as 
@@ -109,8 +314,7 @@ public class Win32
     /// If gateways are missing or incomplete, please help extend them and send your code to the project 
     /// at https://github.com/kbilsted/NotepadPlusPlusPluginPack.Net
     /// </summary>
-    [DllImport("user32")]
-    public static extern nint SendMessage(nint hWnd, uint Msg, nint wParam, out nint lParam);
+    public static nint SendMessage(nint hWnd, uint Msg, nint wParam, out nint lParam) => User32.SendMessageW(hWnd, Msg, wParam, out lParam);
 
     /// <summary>
     /// You should try to avoid calling this method in your plugin code. Rather use one of the gateways such as 
@@ -118,7 +322,7 @@ public class Win32
     /// If gateways are missing or incomplete, please help extend them and send your code to the project 
     /// at https://github.com/kbilsted/NotepadPlusPlusPluginPack.Net
     /// </summary>
-    public static nint SendMessage(nint hWnd, uint Msg, int wParam, NppMenuCmd lParam) => SendMessage(hWnd, Msg, new nint(wParam), new nint((uint)lParam));
+    public static nint SendMessage(nint hWnd, uint Msg, int wParam, NppMenuCmd lParam) => SendMessage(hWnd, Msg, (nint)wParam, (nint)(uint)lParam);
 
     /// <summary>
     /// You should try to avoid calling this method in your plugin code. Rather use one of the gateways such as 
@@ -126,7 +330,7 @@ public class Win32
     /// If gateways are missing or incomplete, please help extend them and send your code to the project 
     /// at https://github.com/kbilsted/NotepadPlusPlusPluginPack.Net
     /// </summary>
-    public static nint SendMessage(nint hWnd, uint Msg, int wParam, nint lParam) => SendMessage(hWnd, Msg, new nint(wParam), lParam);
+    public static nint SendMessage(nint hWnd, uint Msg, int wParam, nint lParam) => SendMessage(hWnd, Msg, (nint)wParam, lParam);
 
     /// <summary>
     /// You should try to avoid calling this method in your plugin code. Rather use one of the gateways such as 
@@ -134,7 +338,7 @@ public class Win32
     /// If gateways are missing or incomplete, please help extend them and send your code to the project 
     /// at https://github.com/kbilsted/NotepadPlusPlusPluginPack.Net
     /// </summary>
-    public static nint SendMessage(nint hWnd, uint Msg, int wParam, int lParam) => SendMessage(hWnd, Msg, new nint(wParam), new nint(lParam));
+    public static nint SendMessage(nint hWnd, uint Msg, int wParam, int lParam) => SendMessage(hWnd, Msg, (nint)wParam, (nint)lParam);
 
     /// <summary>
     /// You should try to avoid calling this method in your plugin code. Rather use one of the gateways such as 
@@ -144,8 +348,8 @@ public class Win32
     /// </summary>
     public static nint SendMessage(nint hWnd, uint Msg, int wParam, out int lParam)
     {
-        nint retval = SendMessage(hWnd, Msg, new nint(wParam), out nint outVal);
-        lParam = outVal.ToInt32();
+        nint retval = SendMessage(hWnd, Msg, (nint)wParam, out nint outVal);
+        lParam = unchecked((int)outVal); // only the lower half is written
         return retval;
     }
 
@@ -155,7 +359,7 @@ public class Win32
     /// If gateways are missing or incomplete, please help extend them and send your code to the project 
     /// at https://github.com/kbilsted/NotepadPlusPlusPluginPack.Net
     /// </summary>
-    public static nint SendMessage(nint hWnd, uint Msg, nint wParam, int lParam) => SendMessage(hWnd, Msg, wParam, new nint(lParam));
+    public static nint SendMessage(nint hWnd, uint Msg, nint wParam, int lParam) => SendMessage(hWnd, Msg, wParam, (nint)lParam);
 
     /// <summary>
     /// You should try to avoid calling this method in your plugin code. Rather use one of the gateways such as 
@@ -163,7 +367,7 @@ public class Win32
     /// If gateways are missing or incomplete, please help extend them and send your code to the project 
     /// at https://github.com/kbilsted/NotepadPlusPlusPluginPack.Net
     /// </summary>
-    public static nint SendMessage(nint hWnd, uint Msg, int wParam, [MarshalAs(UnmanagedType.LPWStr)] StringBuilder lParam) => SendMessage(hWnd, Msg, new nint(wParam), lParam);
+    public static nint SendMessage(nint hWnd, uint Msg, int wParam, char[] lParam) => SendMessage(hWnd, Msg, (nint)wParam, lParam);
 
     /// <summary>
     /// You should try to avoid calling this method in your plugin code. Rather use one of the gateways such as 
@@ -171,7 +375,7 @@ public class Win32
     /// If gateways are missing or incomplete, please help extend them and send your code to the project 
     /// at https://github.com/kbilsted/NotepadPlusPlusPluginPack.Net
     /// </summary>
-    public static nint SendMessage(nint hWnd, uint Msg, int wParam, [MarshalAs(UnmanagedType.LPWStr)] string lParam) => SendMessage(hWnd, Msg, new nint(wParam), lParam);
+    public static nint SendMessage(nint hWnd, uint Msg, int wParam, [MarshalAs(UnmanagedType.LPWStr)] string lParam) => SendMessage(hWnd, Msg, (nint)wParam, lParam);
 
     /// <summary>
     /// You should try to avoid calling this method in your plugin code. Rather use one of the gateways such as 
@@ -179,7 +383,7 @@ public class Win32
     /// If gateways are missing or incomplete, please help extend them and send your code to the project 
     /// at https://github.com/kbilsted/NotepadPlusPlusPluginPack.Net
     /// </summary>
-    public static nint SendMessage(nint hWnd, SciMsg Msg, nint wParam, int lParam) => SendMessage(hWnd, (uint)Msg, wParam, new nint(lParam));
+    public static nint SendMessage(nint hWnd, SciMsg Msg, nint wParam, int lParam) => SendMessage(hWnd, (uint)Msg, wParam, (nint)lParam);
 
     /// <summary>
     /// You should try to avoid calling this method in your plugin code. Rather use one of the gateways such as 
@@ -187,7 +391,7 @@ public class Win32
     /// If gateways are missing or incomplete, please help extend them and send your code to the project 
     /// at https://github.com/kbilsted/NotepadPlusPlusPluginPack.Net
     /// </summary>
-    public static nint SendMessage(nint hWnd, SciMsg Msg, int wParam, nint lParam) => SendMessage(hWnd, (uint)Msg, new nint(wParam), lParam);
+    public static nint SendMessage(nint hWnd, SciMsg Msg, int wParam, nint lParam) => SendMessage(hWnd, (uint)Msg, (nint)wParam, lParam);
 
     /// <summary>
     /// You should try to avoid calling this method in your plugin code. Rather use one of the gateways such as 
@@ -195,7 +399,12 @@ public class Win32
     /// If gateways are missing or incomplete, please help extend them and send your code to the project 
     /// at https://github.com/kbilsted/NotepadPlusPlusPluginPack.Net
     /// </summary>
-    public static nint SendMessage(nint hWnd, SciMsg Msg, int wParam, string lParam) => SendMessage(hWnd, (uint)Msg, new nint(wParam), lParam);
+    public static unsafe nint SendMessage(nint hWnd, SciMsg Msg, int wParam, string lParam)
+    {
+        // Scintilla uses char*, not wchar_t*
+        fixed (byte* p = System.Text.Encoding.UTF8.GetBytes(lParam + '\0'))
+            return SendMessage(hWnd, (uint)Msg, (nint)wParam, (nint)p);
+    }
 
     /// <summary>
     /// You should try to avoid calling this method in your plugin code. Rather use one of the gateways such as 
@@ -203,7 +412,7 @@ public class Win32
     /// If gateways are missing or incomplete, please help extend them and send your code to the project 
     /// at https://github.com/kbilsted/NotepadPlusPlusPluginPack.Net
     /// </summary>
-    public static nint SendMessage(nint hWnd, SciMsg Msg, int wParam, [MarshalAs(UnmanagedType.LPStr)] StringBuilder lParam) => SendMessage(hWnd, (uint)Msg, new nint(wParam), lParam);
+    public static nint SendMessage(nint hWnd, SciMsg Msg, int wParam, char[] lParam) => SendMessage(hWnd, (uint)Msg, (nint)wParam, lParam);
 
     /// <summary>
     /// You should try to avoid calling this method in your plugin code. Rather use one of the gateways such as 
@@ -211,7 +420,7 @@ public class Win32
     /// If gateways are missing or incomplete, please help extend them and send your code to the project 
     /// at https://github.com/kbilsted/NotepadPlusPlusPluginPack.Net
     /// </summary>
-    public static nint SendMessage(nint hWnd, SciMsg Msg, int wParam, int lParam) => SendMessage(hWnd, (uint)Msg, new nint(wParam), new nint(lParam));
+    public static nint SendMessage(nint hWnd, SciMsg Msg, int wParam, int lParam) => SendMessage(hWnd, (uint)Msg, (nint)wParam, (nint)lParam);
 
     /// <summary>
     /// You should try to avoid calling this method in your plugin code. Rather use one of the gateways such as 
@@ -229,7 +438,7 @@ public class Win32
     /// </summary>
     public static nint SendMessage(nint hWnd, uint Msg, int wParam, ref LangType lParam)
     {
-        nint retval = SendMessage(hWnd, Msg, new nint(wParam), out nint outVal);
+        nint retval = SendMessage(hWnd, Msg, (nint)wParam, out nint outVal);
         lParam = (LangType)outVal;
         return retval;
     }
@@ -264,7 +473,7 @@ public class Win32
     /// If gateways are missing or incomplete, please help extend them and send your code to the project 
     /// at https://github.com/kbilsted/NotepadPlusPlusPluginPack.Net
     /// </summary>
-    public static nint SendMessage(nint hWnd, NppMsg Msg, int wParam, StringBuilder lParam) => SendMessage(hWnd, (uint)Msg, wParam, lParam);
+    public static nint SendMessage(nint hWnd, NppMsg Msg, int wParam, char[] lParam) => SendMessage(hWnd, (uint)Msg, wParam, lParam);
 
     /// <summary>
     /// You should try to avoid calling this method in your plugin code. Rather use one of the gateways such as 
@@ -274,42 +483,27 @@ public class Win32
     /// </summary>
     public static nint SendMessage(nint hWnd, NppMsg Msg, nint wParam, nint lParam) => SendMessage(hWnd, (uint)Msg, wParam, lParam);
 
-    /// <summary>
-    /// You should try to avoid calling this method in your plugin code. Rather use one of the gateways such as 
-    /// <see cref="ScintillaGateway"/> or <see cref="NotepadPPGateway"/>.  
-    /// If gateways are missing or incomplete, please help extend them and send your code to the project 
-    /// at https://github.com/kbilsted/NotepadPlusPlusPluginPack.Net
-    /// </summary>
-    public static nint SendMessage(nint hWnd, NppMsg Msg, nint wParam, string lParam) => SendMessage(hWnd, (uint)Msg, wParam, lParam);
+    public const int MAX_PATH = Int16.MaxValue;
 
-    public const int MAX_PATH = 260;
-
-    [DllImport("kernel32")]
-    public static extern int GetPrivateProfileInt(string lpAppName, string lpKeyName, int nDefault, string lpFileName);
-
-    [DllImport("kernel32")]
-    public static extern string GetPrivateProfileString(string lpAppName, string lpKeyName, int nDefault, string lpFileName);
-
-    [DllImport("kernel32")]
-    public static extern bool WritePrivateProfileString(string lpAppName, string lpKeyName, string lpString, string lpFileName);
 
     public const int MF_BYCOMMAND = 0;
     public const int MF_CHECKED = 8;
     public const int MF_UNCHECKED = 0;
 
-    [DllImport("user32")]
-    public static extern nint GetMenu(nint hWnd);
+    public static nint GetMenu(nint hWnd) => User32.GetMenu(hWnd);
 
-    [DllImport("user32")]
-    public static extern int CheckMenuItem(nint hmenu, int uIDCheckItem, int uCheck);
+    public static int CheckMenuItem(nint hmenu, int uIDCheckItem, int uCheck) => User32.CheckMenuItem(hmenu, uIDCheckItem, uCheck);
 
     public const int WM_CREATE = 1;
 
-    [DllImport("user32")]
-    public static extern bool ClientToScreen(nint hWnd, ref Point lpPoint);
+    public static bool ClientToScreen(nint hWnd, ref Point lpPoint)
+    {
+        User32.Point p = lpPoint;
+        var ret = User32.ClientToScreen(hWnd, ref p);
+        lpPoint = p;
+        return ret;
+    }
 
-    [DllImport("kernel32")]
-    public static extern void OutputDebugString(string lpOutputString);
 
     /// <summary>
     /// @see https://msdn.microsoft.com/en-us/library/windows/desktop/bb787583(v=vs.85).aspx
@@ -318,6 +512,5 @@ public class Win32
     /// <param name="nBar"></param>
     /// <param name="scrollInfo"></param>
     /// <returns></returns>
-    [DllImport("user32")]
-    public static extern int GetScrollInfo(nint hwnd, int nBar, ref ScrollInfo scrollInfo);
+    public static int GetScrollInfo(nint hwnd, int nBar, ref ScrollInfo scrollInfo) => User32.GetScrollInfo(hwnd, nBar, ref scrollInfo);
 }

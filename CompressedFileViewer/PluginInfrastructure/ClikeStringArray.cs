@@ -4,6 +4,7 @@
 using System.Runtime.InteropServices;
 
 namespace CompressedFileViewer.PluginInfrastructure;
+
 public class ClikeStringArray : IDisposable
 {
     private readonly List<nint> _nativeItems;
@@ -11,39 +12,41 @@ public class ClikeStringArray : IDisposable
 
     public ClikeStringArray(int num, int stringCapacity)
     {
-        NativePointer = Marshal.AllocHGlobal((num + 1) * nint.Size);
+        NativePointer = Marshal.AllocHGlobal((num + 1) * IntPtr.Size);
         _nativeItems = [];
         for (int i = 0; i < num; i++)
         {
             nint item = Marshal.AllocHGlobal(stringCapacity);
-            Marshal.WriteIntPtr((int)NativePointer + (i * nint.Size), item);
+            Marshal.WriteIntPtr(NativePointer + (i * IntPtr.Size), item);
             _nativeItems.Add(item);
         }
-        Marshal.WriteIntPtr((int)NativePointer + (num * nint.Size), nint.Zero);
+        Marshal.WriteIntPtr(NativePointer + (num * IntPtr.Size), IntPtr.Zero);
     }
     public ClikeStringArray(List<string> lstStrings)
     {
-        NativePointer = Marshal.AllocHGlobal((lstStrings.Count + 1) * nint.Size);
+        NativePointer = Marshal.AllocHGlobal((lstStrings.Count + 1) * IntPtr.Size);
         _nativeItems = [];
         for (int i = 0; i < lstStrings.Count; i++)
         {
             nint item = Marshal.StringToHGlobalUni(lstStrings[i]);
-            Marshal.WriteIntPtr((int)NativePointer + (i * nint.Size), item);
+            Marshal.WriteIntPtr(NativePointer + (i * IntPtr.Size), item);
             _nativeItems.Add(item);
         }
-        Marshal.WriteIntPtr((int)NativePointer + (lstStrings.Count * nint.Size), nint.Zero);
+        Marshal.WriteIntPtr(NativePointer + (lstStrings.Count * IntPtr.Size), IntPtr.Zero);
     }
 
     public nint NativePointer { get; }
-    public List<string> ManagedStringsAnsi => _getManagedItems(false);
-    public List<string> ManagedStringsUnicode => _getManagedItems(true);
+    public List<string> ManagedStringsAnsi => GetManagedItems(false);
+    public List<string> ManagedStringsUnicode => GetManagedItems(true);
 
-    private List<string> _getManagedItems(bool unicode)
+    private List<string> GetManagedItems(bool unicode)
     {
         List<string> _managedItems = [];
         for (int i = 0; i < _nativeItems.Count; i++)
-            if (unicode) _managedItems.Add(Marshal.PtrToStringUni(_nativeItems[i])!);
-            else _managedItems.Add(Marshal.PtrToStringAnsi(_nativeItems[i])!);
+            if (unicode)
+                _managedItems.Add(Marshal.PtrToStringUni(_nativeItems[i])!);
+            else
+                _managedItems.Add(Marshal.PtrToStringAnsi(_nativeItems[i])!);
         return _managedItems;
     }
 
@@ -52,9 +55,12 @@ public class ClikeStringArray : IDisposable
         if (!_disposed)
         {
             for (int i = 0; i < _nativeItems.Count; i++)
-                if (_nativeItems[i] != nint.Zero) Marshal.FreeHGlobal(_nativeItems[i]);
-            if (NativePointer != nint.Zero) Marshal.FreeHGlobal(NativePointer);
+                if (_nativeItems[i] != IntPtr.Zero)
+                    Marshal.FreeHGlobal(_nativeItems[i]);
+            if (NativePointer != IntPtr.Zero)
+                Marshal.FreeHGlobal(NativePointer);
             _disposed = true;
+            GC.SuppressFinalize(this);
         }
     }
     ~ClikeStringArray()
