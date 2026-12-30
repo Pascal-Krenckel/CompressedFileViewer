@@ -66,7 +66,7 @@ public partial class BrotliSettingsDialog : Window, ISettingsDialog
     private void Default(object sender, RoutedEventArgs e)
     {
         BrotliSettings settings = Preferences.Default.BrotliSettings;
-        txtComprLevel.Text = settings.CompressionLevel.ToString();
+        txtComprLevel.SelectedItem = settings.CompressionLevel;
         lstSuffix.Items.Clear();
         foreach (string suffix in settings.Extensions)
             _ = lstSuffix.Items.Add(suffix);

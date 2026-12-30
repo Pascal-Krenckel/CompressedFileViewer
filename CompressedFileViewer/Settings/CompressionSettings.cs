@@ -34,7 +34,7 @@ public abstract class CompressionSettings
     /// </summary>
     /// <param name="inStream">The stream containing the compressed data.</param>
     /// <param name="outStream">The stream the uncompressed data is written to.</param>
-    public void Decompress(Stream inStream, Stream outStream)
+    public virtual void Decompress(Stream inStream, Stream outStream)
     {
         using Stream compressionStream = GetDecompressionStream(inStream);
         compressionStream.CopyTo(outStream);

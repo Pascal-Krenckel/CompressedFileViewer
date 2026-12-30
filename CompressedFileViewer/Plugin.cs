@@ -23,6 +23,9 @@ public class Plugin
                 case (uint)NppMsg.NPPN_FILEOPENED:
                     FileHelper.OpenFile(notification);
                     break;
+                case (uint)NppMsg.NPPN_SNAPSHOTDIRTYFILELOADED:
+                    FileHelper.SnapshotLoaded(notification.Header.IdFrom);
+                    break;
                 case (uint)NppMsg.NPPN_FILEBEFORESAVE:
                     Logging.Log("Event: FileBeforeSave");
                     FileHelper.BeforeSave(notification);
@@ -30,11 +33,18 @@ public class Plugin
                 case (uint)NppMsg.NPPN_FILESAVED:
                     Logging.Log("Event: FileSaved");
                     FileHelper.FileSaved(notification);
+                    if (FileTracker.IsIncluded(notification.Header.IdFrom) || FileTracker.IsExcluded(notification.Header.IdFrom))
+                    {
+                        // saving under another name can change the compression
+                        UpdateStatusbar(notification.Header.IdFrom, true);
+                        UpdateCommandChecked(notification.Header.IdFrom);
+                    }
                     break;
                 case (uint)NppMsg.NPPN_FILECLOSED:
                     FileHelper.Remove(notification.Header.IdFrom);
                     break;
                 case (uint)NppMsg.NPPN_BUFFERACTIVATED:
+                    FileHelper.CheckReloaded(notification.Header.IdFrom);
                     UpdateStatusbar(notification.Header.IdFrom);
                     UpdateCommandChecked(notification.Header.IdFrom);
                     break;
@@ -58,25 +68,41 @@ public class Plugin
         Logging.Log("End: Plugin Init");
     }
 
+    /// <summary>
+    /// Shows an error message if a command fails. An exception must not reach Notepad++.
+    /// </summary>
+    private static NppFuncItemDelegate Safe(Action command) => () =>
+    {
+        try
+        {
+            command();
+        }
+        catch (Exception ex)
+        {
+            Logging.Log(ex);
+            _ = MessageBox.Show(ex.Message, PluginName, MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    };
+
     private static void AddCommands()
     {
-        using Stream iconStream = System.Reflection.Assembly.GetCallingAssembly().GetManifestResourceStream(typeof(Plugin).Namespace!+".icons.gzip-filled16.png")!;
+        using Stream iconStream = typeof(Plugin).Assembly.GetManifestResourceStream(typeof(Plugin).Namespace!+".icons.gzip-filled16.png")!;
         Bitmap icon = (Bitmap)Bitmap.FromStream(iconStream);
 
-        PluginBase.AddCommand("Toogle Compression", ToogleCompress, icon);
+        PluginBase.AddCommand("Toogle Compression", Safe(ToogleCompress), icon);
         PluginBase.AddMenuSeperator();
-        PluginBase.AddCommand("Compress", Compress);
-        PluginBase.AddCommand("Decompress", Decompress);
+        PluginBase.AddCommand("Compress", Safe(Compress));
+        PluginBase.AddCommand("Decompress", Safe(Decompress));
         PluginBase.AddMenuSeperator();
-        PluginBase.AddCommand("Show Log", () => new Windows.Log().ShowDialog());
+        PluginBase.AddCommand("Show Log", Safe(() => new Windows.Log().ShowDialog()));
         PluginBase.AddMenuSeperator();
-        PluginBase.AddCommand("Settings", ShowSettings);
-        PluginBase.AddCommand("About", () => new Windows.AboutDialog().ShowDialog());
-        PluginBase.AddCommand("Credits", () => new Windows.Credits().ShowDialog());
+        PluginBase.AddCommand("Settings", Safe(ShowSettings));
+        PluginBase.AddCommand("About", Safe(() => new Windows.AboutDialog().ShowDialog()));
+        PluginBase.AddCommand("Credits", Safe(() => new Windows.Credits().ShowDialog()));
         PluginBase.AddMenuSeperator();
 
         foreach (CompressionSettings compr in Preferences.EnabledCompressionAlgorithms)
-            PluginBase.AddCommand(compr.AlgorithmName, () =>
+            PluginBase.AddCommand(compr.AlgorithmName, Safe(() =>
             {
                 IntPtr bufferId = NppGateway.GetCurrentBufferId();
                 CompressionSettings? compressor = Preferences.EnabledCompressionAlgorithms.FirstOrDefault(alg => alg.AlgorithmName == compr.AlgorithmName);
@@ -87,7 +113,7 @@ public class Plugin
 
                 UpdateCommandChecked(bufferId);
                 UpdateStatusbar(bufferId, true);
-            });
+            }));
 
     }
 
@@ -106,6 +132,8 @@ public class Plugin
 
 
 
+    private static string GetEncodingName(Encoding? encoding) => encoding == null ? "" : CompressionHelper.IsAnsi(encoding) ? "ANSI" : encoding.WebName.ToUpper();
+
     private static void UpdateStatusbar(IntPtr from, bool resetStatusbar = false)
     {
         if (Preferences.UpdateStatusBar)
@@ -113,7 +141,7 @@ public class Plugin
             if (FileTracker.IsIncluded(from))
             {
                 Encoding? enc = FileTracker.GetEncoding(from);
-                string str = $"{FileTracker?.GetCompressor(from)?.AlgorithmName}/{enc?.WebName?.ToUpper()}";
+                string str = $"{FileTracker?.GetCompressor(from)?.AlgorithmName}/{GetEncodingName(enc)}";
                 if (enc?.GetPreamble().Length > 0)
                     str += " BOM";
                 _ = NppGateway.SetStatusBar(NppMsg.STATUSBAR_UNICODE_TYPE, str);
@@ -121,7 +149,7 @@ public class Plugin
             else if (resetStatusbar)
             {
                 Encoding enc = CompressionHelper.ToEncoding((NppEncoding)NppGateway.GetBufferEncoding(from));
-                string str = $"{enc.WebName.ToUpper()}";
+                string str = GetEncodingName(enc);
                 if (enc.GetPreamble().Length > 0)
                     str += " BOM";
                 _ = NppGateway.SetStatusBar(NppMsg.STATUSBAR_UNICODE_TYPE, str);
@@ -133,7 +161,8 @@ public class Plugin
         NppGateway.SetMenuItemCheck(0, FileTracker.IsIncluded(from));
         CompressionSettings? compr = FileTracker.GetCompressor(from);
         foreach (CompressionSettings posCompr in Preferences.EnabledCompressionAlgorithms)
-            NppGateway.SetMenuItemCheck(posCompr.AlgorithmName, compr?.AlgorithmName == posCompr.AlgorithmName);
+            if (PluginBase._funcItems.Items.Any(cmd => cmd._itemName == posCompr.AlgorithmName)) // no menu item until the next start if it was just enabled
+                NppGateway.SetMenuItemCheck(posCompr.AlgorithmName, compr?.AlgorithmName == posCompr.AlgorithmName);
     }
 
     private static void Compress()
@@ -148,7 +177,7 @@ public class Plugin
             CompressionSettings compr = compressForm.SelectedCompression;
             using MemoryStream contentStream = CompressionHelper.GetCurrentContentStream();
             Encoding enc = FileTracker.GetEncoding(bufferId) ?? CompressionHelper.ToEncoding((NppEncoding)NppGateway.GetBufferEncoding(bufferId));
-            using MemoryStream encodedContentStream = CompressionHelper.Encode(contentStream, enc, compr);
+            using MemoryStream encodedContentStream = CompressionHelper.Encode(contentStream, ref enc, compr);
             CompressionHelper.SetEncodedText(encodedContentStream);
             NppGateway.SendMenuEncoding(NppEncoding.UTF8); // Set MenuEncoding to match scintillas internal buffer encoding
                                                            // if it's not UTF-8... who cares
@@ -168,8 +197,7 @@ public class Plugin
             using MemoryStream contentStream = CompressionHelper.GetCurrentContentStream();
             using MemoryStream decodedContentStream = CompressionHelper.Decode(contentStream, compr);
             Encoding enc = CompressionHelper.SetDecodedText(decodedContentStream);
-            NppEncoding nppEnc = CompressionHelper.ToNppEncoding(enc);
-            NppGateway.SendMenuEncoding(nppEnc);
+            CompressionHelper.SetEncoding(enc);
         }
     }
 
@@ -180,6 +208,7 @@ public class Plugin
         if (window.ShowDialog() == true)
         {
             Preferences = window.Preferences;
+            FileTracker.UpdateCompressors(Preferences);
             SaveSettings();
         }
     }

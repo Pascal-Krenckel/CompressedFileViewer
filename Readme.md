@@ -15,7 +15,7 @@ First toggle compression off, then change the encoding, and finally enable compr
 
 * GZip (`.gz`, `.gzip`)
 * BZip2 (`.bz2`, `.bzip2`)
-* Zstandard (`.zstd`)
+* Zstandard (`.zst`)
 * XZ (`.xz`)
 * Brotli (`.br`)
 

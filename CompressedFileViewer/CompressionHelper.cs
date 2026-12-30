@@ -49,43 +49,93 @@ public static class CompressionHelper
         return decodedStream;
     }
 
+    private static readonly UTF8Encoding Utf8 = new(false);
+
+    /// <summary>
+    /// The encoding that Notepad++ calls ANSI: the code page of the system.
+    /// </summary>
+    internal static Encoding Ansi { get; } = CodePagesEncodingProvider.Instance.GetEncoding(0) ?? Utf8;
+
+    internal static bool IsAnsi(Encoding encoding) => encoding.CodePage == Ansi.CodePage && Ansi.CodePage != Utf8.CodePage;
+
     internal static Encoding ToEncoding(NppEncoding nppEncoding) => nppEncoding switch
     {
         NppEncoding.UTF16_LE => new UnicodeEncoding(false, true),
+        NppEncoding.UTF16_LE_NoBOM => new UnicodeEncoding(false, false),
         NppEncoding.UTF8_BOM => new UTF8Encoding(true),
-        NppEncoding.ANSI => new ASCIIEncoding(),
+        NppEncoding.ANSI => Ansi,
         NppEncoding.UTF16_BE => new UnicodeEncoding(true, true),
-        _ => new UTF8Encoding(false),
+        NppEncoding.UTF16_BE_NoBOM => new UnicodeEncoding(true, false),
+        _ => Utf8,
     };
 
-    internal static Encoding SetDecodedText(MemoryStream decodedContentStream)
+    /// <summary>
+    /// The encoding of the bytes in the current document. Scintilla only uses UTF-8 and ANSI.
+    /// </summary>
+    private static Encoding GetDocumentEncoding() => Plugin.ScintillaGateway.GetCodePage() == Utf8.CodePage ? Utf8 : Ansi;
+
+    private static byte[] ConvertStrict(Encoding from, Encoding to, ReadOnlySpan<byte> bytes)
     {
-        ScintillaGateway scintillaGateway = Plugin.ScintillaGateway;
+        from = (Encoding)from.Clone();
+        from.DecoderFallback = DecoderFallback.ExceptionFallback;
+        to = (Encoding)to.Clone();
+        to.EncoderFallback = EncoderFallback.ExceptionFallback;
+        return to.GetBytes(from.GetString(bytes));
+    }
 
-        //var encoding = nppGateway.GetBufferEncoding(nppGateway.GetCurrentBufferId());
-
-        decodedContentStream.Position = 0;
-        Span<byte> bom = stackalloc byte[(int)Math.Min(4, decodedContentStream.Length)];
-
-        _ = decodedContentStream.Read(bom);
-        decodedContentStream.Position = 0;
-        Encoding srcEncoding = BOMDetector.GetEncoding(bom) switch
+    /// <summary>
+    /// Converts the content of a file to UTF-8 without a byte order mark.
+    /// </summary>
+    /// <param name="content">The content of the file.</param>
+    /// <param name="utf8">The text as UTF-8.</param>
+    /// <returns>The encoding of the file. Files that are neither valid UTF-8 nor start with a byte order mark are ANSI.</returns>
+    internal static Encoding DecodeText(ReadOnlySpan<byte> content, out byte[] utf8)
+    {
+        Encoding encoding = BOMDetector.GetEncoding(content) switch
         {
             BOM.UTF8 => new UTF8Encoding(true),
             BOM.UTF16LE => new UnicodeEncoding(false, true),
             BOM.UTF16BE => new UnicodeEncoding(true, true),
-            _ => new UTF8Encoding(),
+            BOM.UTF32LE => new UTF32Encoding(false, true),
+            BOM.UTF32BE => new UTF32Encoding(true, true),
+            _ => Utf8,
         };
-        byte[] buffer = Encoding.Convert(srcEncoding, new UTF8Encoding(false), decodedContentStream.GetBuffer(), 0, (int)decodedContentStream.Length);
-
-
-        scintillaGateway.ClearAll();
-        scintillaGateway.SetCodePage(65001);
-        scintillaGateway.AddText(buffer.AsSpan());
-        return srcEncoding;
+        try
+        {
+            utf8 = ConvertStrict(encoding, Utf8, content[encoding.Preamble.Length..]);
+            return encoding;
+        }
+        catch (ArgumentException) // invalid bytes: they would be lost, so read the file as ANSI
+        {
+            utf8 = Encoding.Convert(Ansi, Utf8, content.ToArray());
+            return Ansi;
+        }
     }
 
-    internal static NppEncoding ToNppEncoding(Encoding encoding) => encoding?.CodePage switch
+    /// <summary>
+    /// Replaces the text of the current document, even if it is read-only.
+    /// </summary>
+    private static void ReplaceText(ReadOnlySpan<byte> bytes)
+    {
+        ScintillaGateway scintillaGateway = Plugin.ScintillaGateway;
+        bool readOnly = scintillaGateway.GetReadOnly();
+        if (readOnly)
+            scintillaGateway.SetReadOnly(false);
+        scintillaGateway.ClearAll();
+        scintillaGateway.AddText(bytes);
+        if (readOnly)
+            scintillaGateway.SetReadOnly(true);
+    }
+
+    internal static Encoding SetDecodedText(MemoryStream decodedContentStream)
+    {
+        Encoding encoding = DecodeText(decodedContentStream.GetBuffer().AsSpan(0, (int)decodedContentStream.Length), out byte[] utf8);
+        Plugin.ScintillaGateway.SetCodePage(Utf8.CodePage);
+        ReplaceText(utf8);
+        return encoding;
+    }
+
+    internal static NppEncoding ToNppEncoding(Encoding encoding) => encoding.CodePage switch
     {
         // UTF-8
         65001 => encoding.GetPreamble().Length == 0 ? NppEncoding.UTF8 : NppEncoding.UTF8_BOM,
@@ -93,63 +143,104 @@ public static class CompressionHelper
         1201 => NppEncoding.UTF16_BE,
         // utf-16le
         1200 => NppEncoding.UTF16_LE,
-        // iso-8859-1
-        1252 => NppEncoding.ANSI,
         // default
-        _ => NppEncoding.UTF8,
+        _ => IsAnsi(encoding) ? NppEncoding.ANSI : NppEncoding.UTF8,
     };
 
 
-    internal static void SetEncodedText(MemoryStream encodedContentStream)
+    internal static void SetEncodedText(MemoryStream encodedContentStream) => ReplaceText(encodedContentStream.GetBuffer().AsSpan(0, (int)encodedContentStream.Length));
+
+    /// <summary>
+    /// Compresses the text of the current document.
+    /// </summary>
+    /// <param name="stream">The text of the current document.</param>
+    /// <param name="dstEncoding">The encoding of the file. Changed to UTF-8 if the encoding doesn't support all characters.</param>
+    /// <param name="compression">The compression to use.</param>
+    internal static MemoryStream Encode(MemoryStream stream, ref Encoding dstEncoding, CompressionSettings compression)
     {
-        ScintillaGateway scintillaGateway = Plugin.ScintillaGateway;
-        scintillaGateway.ClearAll();
-        scintillaGateway.AddText(encodedContentStream.GetBuffer().AsSpan(0, (int)encodedContentStream.Length));
-    }
-
-    internal static MemoryStream Encode(Stream stream, Encoding dstEncoding, CompressionSettings compression)
-    {
-        ScintillaGateway scintillaGateway = Plugin.ScintillaGateway;
-        MemoryStream encodedStream = new();
-        using Stream compressionStream = compression.GetCompressionStream(encodedStream);
-
-        Encoding srcEncoding = Encoding.GetEncoding(scintillaGateway.GetCodePage());
-
-
-        if (srcEncoding == dstEncoding)
-            stream.CopyTo(compressionStream);
+        Encoding srcEncoding = GetDocumentEncoding();
+        ReadOnlySpan<byte> text = stream.GetBuffer().AsSpan(0, (int)stream.Length);
+        byte[] buffer;
+        if (srcEncoding.CodePage == dstEncoding.CodePage)
+            buffer = text.ToArray();
         else
-        {
-            using MemoryStream mem = new();
-            stream.CopyTo(mem);
-            byte[] buffer = Encoding.Convert(srcEncoding, dstEncoding, mem.GetBuffer(), 0, (int)mem.Length);
-            if (dstEncoding != new UTF8Encoding(false))
+            try
             {
-                byte[] preamble = dstEncoding.GetPreamble();
-                compressionStream.Write(preamble, 0, preamble.Length);
+                buffer = ConvertStrict(srcEncoding, dstEncoding, text);
             }
+            catch (ArgumentException)
+            {
+                dstEncoding = Utf8;
+                buffer = Encoding.Convert(srcEncoding, dstEncoding, text.ToArray());
+            }
+
+        MemoryStream encodedStream = new();
+        using (Stream compressionStream = compression.GetCompressionStream(encodedStream))
+        {
+            compressionStream.Write(dstEncoding.Preamble);
             compressionStream.Write(buffer, 0, buffer.Length);
         }
         return encodedStream;
     }
+
+    /// <summary>
+    /// Changes the current document to UTF-8, because Notepad++ saves the compressed data unchanged only in this encoding.
+    /// </summary>
+    /// <returns>The previous encoding of the document.</returns>
     internal static Encoding ResetEncoding()
     {
-        NotepadPPGateway gateway = new();
-        ScintillaGateway scintillaGateway = Plugin.ScintillaGateway;
-        nint bufferID = gateway.GetCurrentBufferId();
-        long nppEnc = gateway.GetBufferEncoding(bufferID);
-        Encoding encoding = ToEncoding((NppEncoding)nppEnc);
-        scintillaGateway.SetCodePage(65001);
-        gateway.SendMenuEncoding(NppEncoding.UTF8);
+        NotepadPPGateway gateway = Plugin.NppGateway;
+        Encoding encoding = ToEncoding((NppEncoding)gateway.GetBufferEncoding(gateway.GetCurrentBufferId()));
+        ChangeDocumentEncoding(Utf8, NppEncoding.UTF8);
         return encoding;
     }
+
+    /// <summary>
+    /// Changes the encoding of the current document, but not its text.
+    /// </summary>
+    internal static void SetEncoding(Encoding encoding)
+    {
+        NppEncoding nppEncoding = ToNppEncoding(encoding);
+        ChangeDocumentEncoding(nppEncoding == NppEncoding.ANSI ? Ansi : Utf8, nppEncoding);
+    }
+
+    private static void ChangeDocumentEncoding(Encoding documentEncoding, NppEncoding nppEncoding)
+    {
+        ScintillaGateway scintillaGateway = Plugin.ScintillaGateway;
+        Encoding oldEncoding = GetDocumentEncoding();
+        using MemoryStream content = GetCurrentContentStream();
+        byte[] text = content.ToArray();
+        byte[]? converted = null;
+        if (oldEncoding.CodePage != documentEncoding.CodePage)
+            try
+            {
+                converted = ConvertStrict(oldEncoding, documentEncoding, text);
+            }
+            catch (ArgumentException) when (nppEncoding == NppEncoding.ANSI) // ANSI doesn't support all characters
+            {
+                documentEncoding = Utf8;
+                nppEncoding = NppEncoding.UTF8;
+            }
+
+        int position = scintillaGateway.GetCurrentPos().Value;
+        Plugin.NppGateway.SendMenuEncoding(nppEncoding);
+        scintillaGateway.SetCodePage(documentEncoding.CodePage == Utf8.CodePage ? Utf8.CodePage : Ansi.IsSingleByte ? 0 : Ansi.CodePage);
+        if (converted == null || converted.AsSpan().SequenceEqual(text))
+            return;
+
+        ReplaceText(converted);
+        scintillaGateway.EmptyUndoBuffer(); // the old steps contain text in the old encoding
+        scintillaGateway.GotoPos(new Position(Encoding.Convert(oldEncoding, documentEncoding, text, 0, Math.Min(position, text.Length)).Length));
+    }
+
     public static void SetCompression(FileTracker fileTracker, IntPtr bufferId, CompressionSettings? compressor)
     {
         if (null == compressor)
         {
-            NppEncoding enc = CompressionHelper.ToNppEncoding(fileTracker.GetEncoding(bufferId) ?? new UTF8Encoding(false));
+            Encoding? encoding = fileTracker.GetEncoding(bufferId);
             fileTracker.Exclude(bufferId, Plugin.NppGateway.GetFilePath(bufferId));
-            Plugin.NppGateway.SendMenuEncoding(enc);
+            if (encoding != null)
+                SetEncoding(encoding);
             Plugin.NppGateway.MakeCurrentBufferDirty();
         }
         else

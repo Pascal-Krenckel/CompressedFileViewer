@@ -35,6 +35,16 @@ public class FileTracker
         _ = excludedFiles.Remove(id);
         _ = filePathes.Remove(id);
         _ = encodings.Remove(id);
+        _ = compressions.Remove(id);
+    }
+
+    /// <summary>
+    /// Uses the settings of new preferences for all tracked files.
+    /// </summary>
+    public void UpdateCompressors(Preferences preferences)
+    {
+        foreach ((IntPtr id, CompressionSettings compressor) in compressions.ToArray())
+            compressions[id] = preferences.GetCompressionByName(compressor.AlgorithmName) ?? compressor;
     }
 
     public bool IsIncluded(IntPtr id) => compressedFiles.Contains(id);

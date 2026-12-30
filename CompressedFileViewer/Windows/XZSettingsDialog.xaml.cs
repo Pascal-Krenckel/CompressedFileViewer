@@ -49,9 +49,9 @@ public partial class XZSettingsDialog : Window, ISettingsDialog
 
     private void Button_Click(object sender, RoutedEventArgs e)
     {
-        int comprLevel = int.Parse(txtComprLevel.Text);
-        int bufferSize = int.Parse(txtBufferSize.Text);
-        int threads = int.Parse(txtThreads.Text);
+        if (!NumberInput.TryRead(txtComprLevel, "Compression level", 0, 9, out int comprLevel)) return;
+        if (!NumberInput.TryRead(txtBufferSize, "Buffer size", 1, 1024 * 1024 * 1024, out int bufferSize)) return;
+        if (!NumberInput.TryRead(txtThreads, "Threads", 1, 1024, out int threads)) return;
 
         settings!.Extensions.Clear();
         settings.Extensions.AddRange(lstSuffix.Items.Cast<string>());
@@ -73,7 +73,9 @@ public partial class XZSettingsDialog : Window, ISettingsDialog
     {
         XZSettings settings = Preferences.Default.XZSettings;
         txtBufferSize.Text = settings!.BufferSize.ToString();
-        txtComprLevel.Text = settings.CompressionLevel.ToString();
+        txtComprLevel.Text = ((int)settings.CompressionLevel).ToString();
+        txtThreads.Text = settings.Threads.ToString();
+        chkMultiThreading.IsChecked = settings.MultiThreading;
         lstSuffix.Items.Clear();
         foreach (string suffix in settings.Extensions)
             _ = lstSuffix.Items.Add(suffix);

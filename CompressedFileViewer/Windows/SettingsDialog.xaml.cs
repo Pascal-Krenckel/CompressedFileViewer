@@ -3,7 +3,6 @@ using System.IO;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Windows;
-using System.Windows.Controls;
 using System.Xml.Serialization;
 
 namespace CompressedFileViewer.Windows;
@@ -24,7 +23,7 @@ public partial class SettingsDialog : Window
 
     static SettingsDialog()
     {
-        foreach (Type? t in Assembly.GetCallingAssembly().GetTypes().Where(t => t.GetInterface(nameof(ISettingsDialog)) != null))
+        foreach (Type? t in typeof(SettingsDialog).Assembly.GetTypes().Where(t => t.GetInterface(nameof(ISettingsDialog)) != null))
             try
             {
                 System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(t.TypeHandle);
@@ -116,12 +115,12 @@ public partial class SettingsDialog : Window
     private void Swap(int index1, int index2)
     {
         (index1, index2) = (Math.Min(index1, index2), Math.Max(index1, index2));
-        CheckBox box1 = (CheckBox)lstAlg.Items[index1];
-        CheckBox box2 = (CheckBox)lstAlg.Items[index2];
-        lstAlg.Items.Remove(box1);
-        lstAlg.Items.Remove(box2);
-        lstAlg.Items.Insert(index1, box2);
-        lstAlg.Items.Insert(index2, box1);
+        object entry1 = lstAlg.Items[index1];
+        object entry2 = lstAlg.Items[index2];
+        lstAlg.Items.Remove(entry1);
+        lstAlg.Items.Remove(entry2);
+        lstAlg.Items.Insert(index1, entry2);
+        lstAlg.Items.Insert(index2, entry1);
     }
 
     private void Down(object sender, RoutedEventArgs e)
