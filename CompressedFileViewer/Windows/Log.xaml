@@ -1,101 +1,94 @@
 ﻿<!-- https://stackoverflow.com/questions/16743804/implementing-a-log-viewer-with-wpf -->
-<Window x:Class="CompressedFileViewer.Windows.Log"
+<local:DialogWindow x:Class="CompressedFileViewer.Windows.Log"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:CompressedFileViewer.Windows"
         mc:Ignorable="d"
-        Title="Log" Height="450" Width="800">
-    <Window.Resources>
-        <Style TargetType="ItemsControl" x:Key="LogViewerStyle">
+        Title="Log" Height="450" Width="800" MinHeight="200" MinWidth="360">
+    <local:DialogWindow.Resources>
+        <!-- Shows or hides the entries below an entry -->
+        <Style x:Key="ExpanderButton" TargetType="ToggleButton">
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocusVisual}"/>
+            <Setter Property="AutomationProperties.Name" Value="Details"/>
             <Setter Property="Template">
                 <Setter.Value>
-                    <ControlTemplate>
-                        <ScrollViewer CanContentScroll="True">
-                            <ItemsPresenter/>
-                        </ScrollViewer>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Border Background="Transparent" Width="16" Height="16">
+                            <Path x:Name="arrow" Data="M 0,0 L 4,4 L 0,8" Stroke="{DynamicResource TextBrush}" StrokeThickness="1.3" HorizontalAlignment="Center" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="arrow" Property="RenderTransform">
+                                    <Setter.Value>
+                                        <RotateTransform Angle="90"/>
+                                    </Setter.Value>
+                                </Setter>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
                     </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-
-            <Setter Property="ItemsPanel">
-                <Setter.Value>
-                    <ItemsPanelTemplate>
-                        <VirtualizingStackPanel IsItemsHost="True"/>
-                    </ItemsPanelTemplate>
                 </Setter.Value>
             </Setter>
         </Style>
 
         <DataTemplate DataType="{x:Type local:LogEntry}">
-            <Grid IsSharedSizeScope="True">
+            <Grid Margin="4,3">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition SharedSizeGroup="Date" Width="Auto"/>
+                    <ColumnDefinition Width="24"/>
+                    <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition/>
                 </Grid.ColumnDefinitions>
-
-                <TextBlock Text="{Binding DateTime}" Grid.Column="0"
-                       FontWeight="Bold" Margin="5,0,5,0"/>
-
-                <TextBlock Text="{Binding Message}" Grid.Column="2"
-                       TextWrapping="Wrap"/>
+                <TextBlock Grid.Column="1" Text="{Binding DateTime, StringFormat=yyyy-MM-dd HH:mm:ss}" Style="{StaticResource Hint}" Margin="0,0,12,0"/>
+                <TextBlock Grid.Column="2" Text="{Binding Message}" TextWrapping="Wrap"/>
             </Grid>
         </DataTemplate>
 
         <DataTemplate DataType="{x:Type local:CollapsibleLogEntry}">
-            <Grid IsSharedSizeScope="True">
+            <Grid Margin="4,3">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition SharedSizeGroup="Date" Width="Auto"/>
+                    <ColumnDefinition Width="24"/>
+                    <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition/>
                 </Grid.ColumnDefinitions>
-
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
-                    <RowDefinition/>
+                    <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
-
-                <TextBlock Text="{Binding DateTime}" Grid.Column="0"
-                       FontWeight="Bold" Margin="5,0,5,0"/>
-
-                <TextBlock Text="{Binding Message}" Grid.Column="2"
-                       TextWrapping="Wrap"/>
-
-                <ToggleButton x:Name="Expander" Grid.Row="1" Grid.Column="0" Margin="30,0,0,0"
-                          VerticalAlignment="Top" Content="+" HorizontalAlignment="Left" HorizontalContentAlignment="Center" Width="15"/>
-
-                <ItemsControl ItemsSource="{Binding Contents}" Style="{StaticResource LogViewerStyle}"
-                              Margin="50,0,0,0"
-                          Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="3"
-                          x:Name="Contents" Visibility="Collapsed"/>
-
+                <ToggleButton x:Name="Expander" Style="{StaticResource ExpanderButton}" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,0,0,-4"/>
+                <TextBlock Grid.Column="1" Text="{Binding DateTime, StringFormat=yyyy-MM-dd HH:mm:ss}" Style="{StaticResource Hint}" Margin="0,0,12,0"/>
+                <TextBlock Grid.Column="2" Text="{Binding Message}" TextWrapping="Wrap"/>
+                <ItemsControl x:Name="Contents" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" ItemsSource="{Binding Contents}" Focusable="False" Visibility="Collapsed"/>
             </Grid>
             <DataTemplate.Triggers>
                 <Trigger SourceName="Expander" Property="IsChecked" Value="True">
                     <Setter TargetName="Contents" Property="Visibility" Value="Visible"/>
-                    <Setter TargetName="Expander" Property="Content" Value=" - "/>
                 </Trigger>
             </DataTemplate.Triggers>
         </DataTemplate>
-    </Window.Resources>
+    </local:DialogWindow.Resources>
 
-    <DockPanel>
-        <TextBlock Text="{Binding Count, StringFormat='{}{0} Items'}"
-               DockPanel.Dock="Top"/>
+    <DockPanel Margin="16">
+        <TextBlock DockPanel.Dock="Top" Text="{Binding Count, StringFormat='{}{0} entries'}" Style="{StaticResource Hint}" Margin="0,0,0,8"/>
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,16,0,0" LastChildFill="False">
+            <Button DockPanel.Dock="Right" Content="Close" IsDefault="True" IsCancel="True" Style="{StaticResource PrimaryButton}"/>
+        </DockPanel>
 
-        <ItemsControl ItemsSource="{Binding}" Style="{StaticResource LogViewerStyle}">
+        <ItemsControl ItemsSource="{Binding}" Focusable="False">
             <ItemsControl.Template>
-                <ControlTemplate>
-                    <ScrollViewer CanContentScroll="True">
-                        <ItemsPresenter/>
-                    </ScrollViewer>
+                <ControlTemplate TargetType="ItemsControl">
+                    <Border Background="{DynamicResource InputBrush}" BorderBrush="{DynamicResource EdgeBrush}" BorderThickness="1" CornerRadius="3" Padding="2">
+                        <ScrollViewer CanContentScroll="True">
+                            <ItemsPresenter/>
+                        </ScrollViewer>
+                    </Border>
                 </ControlTemplate>
             </ItemsControl.Template>
             <ItemsControl.ItemsPanel>
                 <ItemsPanelTemplate>
-                    <VirtualizingStackPanel IsItemsHost="True"/>
+                    <VirtualizingStackPanel IsItemsHost="True" VirtualizingPanel.ScrollUnit="Pixel"/>
                 </ItemsPanelTemplate>
             </ItemsControl.ItemsPanel>
         </ItemsControl>
     </DockPanel>
-</Window>
+</local:DialogWindow>

@@ -9,7 +9,7 @@ namespace CompressedFileViewer.Windows;
 /// <summary>
 /// Interaktionslogik für SettingsDialog.xaml
 /// </summary>
-public partial class SettingsDialog : Window
+public partial class SettingsDialog : DialogWindow
 {
     private static readonly Dictionary<string,Type> typeDict = [];
     public static void RegistSettingsDialog(string algName, Type windowType)
@@ -91,6 +91,7 @@ public partial class SettingsDialog : Window
                 {
                     Type windowType = value;
                     Window window = (Window)Activator.CreateInstance(windowType)!;
+                    window.Owner = this;
                     ((ISettingsDialog)window).CompressionSettings = preferences.CompressionAlgorithms.Where(compr => compr.AlgorithmName == name).First();
                     _ = window.ShowDialog();
                 }
