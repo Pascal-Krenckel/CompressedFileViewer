@@ -1,0 +1,70 @@
+# Temporary check of an ARM64 build. Not meant for master.
+name: ARM64 test
+on:
+  push:
+    branches: [claude/project-thread-umlhj7]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: only-sln,  variant: platforms-only, target: CompressedFileViewer.sln, extra: '' }
+          - { name: only-proj, variant: platforms-only, target: CompressedFileViewer\CompressedFileViewer.plugin.csproj, extra: '' }
+          - { name: only-rid,  variant: platforms-only, target: CompressedFileViewer\CompressedFileViewer.plugin.csproj, extra: '/p:RuntimeIdentifier=win-arm64' }
+          - { name: full,      variant: full,           target: CompressedFileViewer.sln, extra: '' }
+    name: build ${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: microsoft/setup-msbuild@v3
+      - uses: actions/setup-dotnet@v6
+        with: { dotnet-version: 10.0.x }
+      - shell: pwsh
+        run: .github\arm64-test\patch.ps1 ${{ matrix.variant }}
+      - name: build
+        shell: pwsh
+        run: msbuild ${{ matrix.target }} /restore /m /p:Configuration=Release /p:Platform=ARM64 ${{ matrix.extra }}
+      - name: architecture of the output
+        if: always()
+        shell: pwsh
+        run: |
+          Get-ChildItem CompressedFileViewer\bin -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName }
+          $d = Get-ChildItem CompressedFileViewer\bin -Recurse -Filter CompressedFileViewer.plugin.dll -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($d) { .github\arm64-test\machine.ps1 "$($d.DirectoryName)\CompressedFileViewer.dll","$($d.DirectoryName)\CompressedFileViewer.plugin.dll","$($d.DirectoryName)\liblzma.dll" }
+          Get-ChildItem CompressedFileViewer\publish -ErrorAction SilentlyContinue
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: out-${{ matrix.name }}
+          path: CompressedFileViewer\publish\*.zip
+          if-no-files-found: ignore
+  run:
+    needs: build
+    if: always()
+    runs-on: windows-11-arm
+    strategy:
+      fail-fast: false
+      matrix:
+        name: [full, only-rid, only-proj]
+    name: run ${{ matrix.name }} in Notepad++ ARM64
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with: { dotnet-version: 10.0.x, architecture: arm64 }
+      - uses: actions/download-artifact@v8
+        with: { name: 'out-${{ matrix.name }}', path: out }
+      - name: run
+        shell: pwsh
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          "PC: $env:PROCESSOR_ARCHITECTURE"; dotnet --list-runtimes
+          gh release download -R notepad-plus-plus/notepad-plus-plus -p '*portable.arm64.zip' -D npp
+          Get-ChildItem npp
+          Expand-Archive (Get-ChildItem npp\*.zip).FullName npp\app
+          $p = 'npp\app\plugins\CompressedFileViewer'
+          Expand-Archive (Get-ChildItem out\*.zip).FullName $p
+          .github\arm64-test\machine.ps1 'npp\app\notepad++.exe',"$p\CompressedFileViewer.dll","$p\liblzma.dll"
+          .github\arm64-test\run.ps1 (Resolve-Path npp\app\notepad++.exe).Path .github\arm64-test\data
