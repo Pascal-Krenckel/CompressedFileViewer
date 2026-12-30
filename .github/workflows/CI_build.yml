@@ -33,7 +33,7 @@ jobs:
       - name: Setup dotnet for ${{ matrix.build_platform }}
         uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: 8.0.x
+          dotnet-version: 10.0.x
           architecture: ${{ matrix.build_platform }}
 
       - name: NuGet restore solution

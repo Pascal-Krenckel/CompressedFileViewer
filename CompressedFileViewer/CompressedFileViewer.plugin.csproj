@@ -1,30 +1,43 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
-	<Import Project="$(ProjectDir)Properties\NppDir.props" />
-	<Import Project="$(ProjectDir)Properties\Zip.targets" />
+	<Import Project="$(MSBuildProjectDirectory)\Properties\NppDir.props" />
+	<Import Project="$(MSBuildProjectDirectory)\Properties\Zip.targets" />
 	<PropertyGroup>
-		<TargetFramework>net8.0-windows</TargetFramework>
+		<TargetFramework>net10.0-windows</TargetFramework>
+		<LangVersion>latest</LangVersion>
 		<ImplicitUsings>enable</ImplicitUsings>
 		<UseWPF>true</UseWPF>
 		<Nullable>enable</Nullable>
 		<EnableDynamicLoading>true</EnableDynamicLoading>
+		<!-- Use the newest installed .NET version. Notepad++ can only load one .NET version for all plugins,
+			 so plugins for different .NET versions only work together if all of them use LatestMajor. -->
+		<RollForward>LatestMajor</RollForward>
 		<Platforms>x64;x86</Platforms>
+		<!-- "dotnet build" without -p:Platform would use AnyCPU, but the native DLL always has a fixed architecture -->
+		<Platform Condition="'$(Platform)' == '' OR '$(Platform)' == 'AnyCPU'">x64</Platform>
 		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
 		<DnneNativeBinaryName>CompressedFileViewer</DnneNativeBinaryName>
+		<!-- Exports isUnicode and shows an error message if .NET or the plugin can't be loaded -->
+		<DnneCompilerUserFlags>&quot;$(MSBuildProjectDirectory)\Build\LoadFailure.c&quot;</DnneCompilerUserFlags>
 		<RootNamespace>CompressedFileViewer</RootNamespace>
 		<PackageId>CompressedFileViewer</PackageId>
 		<Authors>Pascal Krenckel</Authors>
+		<AssemblyTitle>CompressedFileViewer</AssemblyTitle>
 		<Product>CompressedFileViewer</Product>
 		<Description>This is a Notepad++ plugin to open and store files in gzip, bzip2, xz, zstd or brotli format.</Description>
 		<Copyright>Copyright © Pascal Krenckel 2026</Copyright>
 		<PackageProjectUrl>https://github.com/Pascal-Krenckel/CompressedFileViewer</PackageProjectUrl>
 		<RepositoryUrl>https://github.com/Pascal-Krenckel/CompressedFileViewer</RepositoryUrl>
 		<RepositoryType>git</RepositoryType>
+		<!-- Include metadata in the native DLL like version information.
+			 Notepad++'s plugin manager needs it to display the correct version of the plugin.
+			 If you don't need it, set this to false.
+			 However, if you intend to publish your plugin through npp's plugin list, you must set this to true, otherwise your plugin will be rejected.
+		-->
+		<IncludeMetaDataInNativeDll>true</IncludeMetaDataInNativeDll>
+		<!-- Used for the managed and the native DLL. AssemblyVersion and FileVersion are derived from it. -->
 		<Version>5.1.1</Version>
-		<AssemblyVersion>5.1.1.0</AssemblyVersion>
-		<FileVersion>$(AssemblyVersion)</FileVersion>
 		<PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
 		<PackageIcon>gzip-filled.png</PackageIcon>
-		<EnableDynamicLoading>true</EnableDynamicLoading>
 		<ApplicationIcon>icons\gzip.ico</ApplicationIcon>
 	</PropertyGroup>
 	<ItemGroup>
@@ -45,11 +58,11 @@
 	</ItemGroup>
 
 	<ItemGroup>
-		<PackageReference Include="DNNE" Version="2.1.2" />
+		<PackageReference Include="DNNE" Version="2.1.3" />
 		<PackageReference Include="Joveler.Compression.XZ" Version="5.0.2" />
 		<PackageReference Include="SharpZipLib" Version="1.4.2" />
 		<PackageReference Include="ZstdSharp.Port" Version="0.9.1" />
-		<PackageReference Include="System.Drawing.Common" Version="11.0.0" />
+		<PackageReference Include="System.Drawing.Common" Version="11.0.1" />
 	</ItemGroup>
 
 	<ItemGroup>
@@ -84,7 +97,7 @@
 	<PropertyGroup Condition="'$(Platform)'=='x86'">
 		<RuntimeIdentifier>win-x86</RuntimeIdentifier>
 		<PlatformTarget>x86</PlatformTarget>
-		<NppDir>$(NppDir32)</NppDir>
+		<NppDir>$(NppDir86)</NppDir>
 	</PropertyGroup>
 
 	<PropertyGroup Condition="'$(Platform)'=='x64'">
@@ -94,49 +107,76 @@
 	</PropertyGroup>
 
 
+	<!-- =========================
+             Copy to Notepad++
+         ========================= -->
+	<Target Name="CopyFiles" AfterTargets="PostBuildEvent">
+		<PropertyGroup>
+			<NppPluginDir>$(NppDir)\plugins\$(DnneNativeBinaryName)</NppPluginDir>
+			<NppFound>false</NppFound>
+			<NppFound Condition="'$(NppDir)' != '' AND Exists('$(NppDir)\plugins')">true</NppFound>
+		</PropertyGroup>
+		<ItemGroup>
+			<!-- The headers and the import library are only needed to link against the native DLL -->
+			<Binaries Include="$(TargetDir)**\*.*" Exclude="$(TargetDir)publish\**\*.*;$(TargetDir)*.h;$(TargetDir)*.lib" />
+		</ItemGroup>
+		<Message Condition="'$(NppFound)' != 'true'" Importance="High" Text="Plugin not copied: no plugins folder in '$(NppDir)'. Set the Notepad++ directory in Properties\NppDir.props." />
+		<RemoveDir Condition="'$(NppFound)' == 'true'" Directories="$(NppPluginDir)" /> <!-- Remove old files -->
+		<Copy Condition="'$(NppFound)' == 'true'" SourceFiles="@(Binaries)" DestinationFiles="@(Binaries->'$(NppPluginDir)\%(RecursiveDir)%(Filename)%(Extension)')" />
+	</Target>
 
 	<!-- =========================
-             SDK Discovery
+             Metadata of the native DLL
          ========================= -->
-	<Target Name="FindSdkVersion" BeforeTargets="Build">
-		<Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)\Build\Find-SdkVersion.ps1&quot;" ConsoleToMSBuild="true" IgnoreExitCode="true">
-			<Output TaskParameter="ConsoleOutput" PropertyName="WindowsSdkVersion" />
-		</Exec>
+	<!-- Finds the newest rc.exe of the installed Windows SDKs. Set RcExePath to use a specific one. -->
+	<Target Name="FindResourceCompiler" Condition="'$(RcExePath)' == ''">
+		<PropertyGroup>
+			<WindowsKitsRoot Condition="'$(WindowsKitsRoot)' == ''">$([MSBuild]::GetRegistryValueFromView('HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows Kits\Installed Roots', 'KitsRoot10', null, RegistryView.Registry64, RegistryView.Registry32))</WindowsKitsRoot>
+			<WindowsKitsRoot Condition="'$(WindowsKitsRoot)' == ''">$(MSBuildProgramFiles32)\Windows Kits\10\</WindowsKitsRoot>
+		</PropertyGroup>
+		<ItemGroup>
+			<_RcExe Include="$(WindowsKitsRoot)\bin\*\x64\rc.exe" />
+		</ItemGroup>
+		<PropertyGroup>
+			<!-- The folders are named after the SDK version and sorted by name, so the last one is the newest -->
+			<RcExePath>%(_RcExe.FullPath)</RcExePath>
+		</PropertyGroup>
+	</Target>
+
+	<Target Name="PrepareNativeMetadata" BeforeTargets="CoreCompile" DependsOnTargets="GetAssemblyVersion;FindResourceCompiler" Condition="'$(IncludeMetaDataInNativeDll)' == 'true' AND '$(DesignTimeBuild)' != 'true'">
+		<Warning Condition="!Exists('$(RcExePath)')" Text="The native DLL gets no version information, because rc.exe was not found. Install the Windows SDK or set IncludeMetaDataInNativeDll to false." />
 
 		<PropertyGroup>
-			<WindowsSdkVersion>$([System.String]::Copy('$(WindowsSdkVersion)').Trim())</WindowsSdkVersion>
-			<WindowsKitsRoot>$([System.String]::Copy('$(Registry:HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows Kits\Installed Roots@KitsRoot10)').Trim())</WindowsKitsRoot>
-			<RcExePath>$(WindowsKitsRoot)bin\$(WindowsSdkVersion)\x64\rc.exe</RcExePath>
+			<_RcVersionDir>$([System.IO.Path]::GetDirectoryName($([System.IO.Path]::GetDirectoryName('$(RcExePath)'))))</_RcVersionDir>
+			<_RcIncludeDir>$([System.IO.Path]::GetFullPath('$(_RcVersionDir)\..\..\Include\$([System.IO.Path]::GetFileName('$(_RcVersionDir)'))'))</_RcIncludeDir>
+			<_NativeMetadataDir>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'native'))</_NativeMetadataDir>
+			<_NativeRcFile>$(MSBuildProjectDirectory)\Build\NativeMetadata.rc</_NativeRcFile>
+			<_NativeResFile>$(_NativeMetadataDir)NativeMetadata.res</_NativeResFile>
+			<DnneLinkerUserFlags Condition="Exists('$(RcExePath)')">$(DnneLinkerUserFlags) &quot;$(_NativeResFile)&quot;</DnneLinkerUserFlags>
+			<!-- FILEVERSION needs exactly four numbers -->
+			<_NativeVersion>$([System.Text.RegularExpressions.Regex]::Match('$(FileVersion.Replace('*', '0')).0.0.0', '^\d+\.\d+\.\d+\.\d+').Value.Replace('.', ','))</_NativeVersion>
 		</PropertyGroup>
-	</Target>
-
-	<!-- =========================
-           RC Compilation
-         ========================= -->
-	<Target Name="CompileResources" BeforeTargets="CoreCompile" DependsOnTargets="FindSdkVersion">
-		<Message Text="RC disabled (rc.exe not found)" Condition="!Exists('$(RcExePath)')" Importance="High" />
-		<PropertyGroup Condition="Exists('$(RcExePath)')">
-			<WindowsSdkInclude>$(WindowsKitsRoot)Include\$(WindowsSdkVersion)\um;$(WindowsKitsRoot)Include\$(WindowsSdkVersion)\shared</WindowsSdkInclude>
-			<Win32Resources>$(MSBuildProjectDirectory)\$(BaseIntermediateOutputPath)$(DnneNativeBinaryName).res</Win32Resources>
-			<DnneLinkerUserFlags>$(Win32Resources)</DnneLinkerUserFlags>
-			<VersionMajor>$([System.Version]::Parse('$(AssemblyVersion)').Major)</VersionMajor>
-			<VersionMinor>$([System.Version]::Parse('$(AssemblyVersion)').Minor)</VersionMinor>
-			<VersionBuild>$([System.Version]::Parse('$(AssemblyVersion)').Build)</VersionBuild>
-			<VersionRevision>$([System.Version]::Parse('$(AssemblyVersion)').Revision)</VersionRevision>
-		</PropertyGroup>
-
-		<Exec Condition="Exists('$(RcExePath)')" Command="&quot;$(RcExePath)&quot; /I &quot;$(WindowsSdkInclude)&quot; /d VERSION_MAJOR=$(VersionMajor) /d VERSION_MINOR=$(VersionMinor) /d VERSION_BUILD=$(VersionBuild) /d VERSION_REVISION=$(VersionRevision) /d COMMENTS=&quot;\&quot;$(Description)\&quot;&quot; /d COMPANY_NAME=&quot;\&quot;$(Company)\&quot;&quot; /d FILE_DESCRIPTION=&quot;\&quot;$(Description)\&quot;&quot; /d FILE_VERSION=&quot;\&quot;$(AssemblyVersion)\&quot;&quot; /d INTERNAL_NAME=&quot;\&quot;$(DnneNativeBinaryName).dll\&quot;&quot; /d LEGAL_COPYRIGHT=&quot;\&quot;$(Copyright)\&quot;&quot; /d ORIGINAL_FILENAME=&quot;\&quot;$(DnneNativeBinaryName).dll\&quot;&quot; /d PRODUCT_NAME=&quot;\&quot;$(Product)\&quot;&quot; /d PRODUCT_VERSION=&quot;\&quot;$(Version)\&quot;&quot; /fo &quot;$(Win32Resources)&quot; &quot;$(MSBuildProjectDirectory)\Build\$(DnneNativeBinaryName).rc&quot;" />
-
-	</Target>
-
-	<Target Name="CopyFiles" AfterTargets="PostBuildEvent" Condition=" Exists('$(NppDir)\plugins') AND '$(NppDir)' != '' ">
 		<ItemGroup>
-			<Binaries Include="$(ProjectDir)$(OutDir)**\*.*" />
+			<_NativeMetadata Include="COMMENTS" Text="$(Description)" />
+			<_NativeMetadata Include="COMPANY_NAME" Text="$(Company)" />
+			<_NativeMetadata Include="FILE_DESCRIPTION" Text="$(AssemblyTitle)" />
+			<_NativeMetadata Include="FILE_VERSION" Text="$(FileVersion)" />
+			<_NativeMetadata Include="INTERNAL_NAME" Text="$(DnneNativeBinaryName).dll" />
+			<_NativeMetadata Include="LEGAL_COPYRIGHT" Text="$(Copyright)" />
+			<_NativeMetadata Include="ORIGINAL_FILENAME" Text="$(DnneNativeBinaryName).dll" />
+			<_NativeMetadata Include="PRODUCT_NAME" Text="$(Product)" />
+			<_NativeMetadata Include="PRODUCT_VERSION" Text="$(Version)" />
+			<_NativeMetadataLine Include="#define VERSION_NUMBERS $(_NativeVersion)" />
+			<_NativeMetadataLine Include="#define %(_NativeMetadata.Identity) &quot;$([System.String]::Copy('%(_NativeMetadata.Text)').Replace('\', '\\').Replace('&quot;', '&quot;&quot;').Replace('%0D', '').Replace('%0A', ' '))&quot;" />
 		</ItemGroup>
-		<RemoveDir Directories="$(NppDir)\plugins\CompressedFileViewer" />
-		<!-- Remove old files -->
-		<MakeDir Directories="$(NppDir)\plugins\CompressedFileViewer" />
-		<Copy SourceFiles="@(Binaries)" DestinationFolder="$(NppDir)\plugins\CompressedFileViewer" />
+		<MakeDir Directories="$(_NativeMetadataDir)" />
+		<WriteLinesToFile File="$(_NativeMetadataDir)NativeMetadata.h" Lines="@(_NativeMetadataLine)" Encoding="utf-8" Overwrite="true" WriteOnlyWhenDifferent="true" />
+	</Target>
+
+	<Target Name="CompileNativeMetadata" AfterTargets="PrepareNativeMetadata" Condition="'$(_NativeResFile)' != '' AND Exists('$(RcExePath)')" Inputs="$(_NativeRcFile);$(_NativeMetadataDir)NativeMetadata.h" Outputs="$(_NativeResFile)">
+		<Exec Command="&quot;$(RcExePath)&quot; /nologo /I &quot;$(_RcIncludeDir)\um&quot; /I &quot;$(_RcIncludeDir)\shared&quot; /I &quot;$(_NativeMetadataDir.TrimEnd('\'))&quot; /fo &quot;$(_NativeResFile)&quot; &quot;$(_NativeRcFile)&quot;" />
+		<!-- DNNE doesn't know the .res file, so force it to link the native DLL again -->
+		<Delete Files="$(TargetDir)$(DnneNativeBinaryName).dll" />
 	</Target>
 
 </Project>

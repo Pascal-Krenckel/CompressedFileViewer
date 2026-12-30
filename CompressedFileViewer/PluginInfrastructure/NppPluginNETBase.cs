@@ -2,9 +2,10 @@
 using System.Drawing;
 
 namespace CompressedFileViewer.PluginInfrastructure;
+
 internal class PluginBase
 {
-    internal static Dictionary<int,(Bitmap bmp, Bitmap? bmpDarkMode)> tbIcons = [];
+    internal static Dictionary<int, (Bitmap bmp, Bitmap? bmpDarkMode)> tbIcons = [];
 
     internal static NppData nppData;
     internal static FuncItems _funcItems = new();
@@ -38,7 +39,7 @@ internal class PluginBase
     }
 
     /// <summary>
-    /// Adds a command to the menu. You should call this method in PluginInit.
+    /// Adds a command to the menu.
     /// </summary>
     /// <param name="commandName">The name of of the command or "---" for a horizontal line.</param>
     /// <param name="functionPointer">The function that should be called.</param>
@@ -52,7 +53,7 @@ internal class PluginBase
     /// </param>
     internal static void AddCommand(string commandName, NppFuncItemDelegate functionPointer) => SetCommand(_funcItems.Items.Count, commandName, functionPointer, new ShortcutKey(), false);
     /// <summary>
-    /// Adds a command to the menu. You should call this method in PluginInit.
+    /// Adds a command to the menu.
     /// </summary>
     /// <param name="commandName">The name of of the command or "---" for a horizontal line.</param>
     /// <param name="functionPointer">The function that should be called.</param>
@@ -66,7 +67,7 @@ internal class PluginBase
     /// </param>
     internal static void AddCommand(string commandName, NppFuncItemDelegate functionPointer, Bitmap toolbarIcon) => SetCommand(_funcItems.Items.Count, commandName, functionPointer, new ShortcutKey(), false, toolbarIcon);
     /// <summary>
-    /// Adds a command to the menu. You should call this method in PluginInit.
+    /// Adds a command to the menu.
     /// </summary>
     /// <param name="commandName">The name of of the command or "---" for a horizontal line.</param>
     /// <param name="functionPointer">The function that should be called.</param>
@@ -81,7 +82,7 @@ internal class PluginBase
     internal static void AddCommand(string commandName, NppFuncItemDelegate functionPointer, Bitmap toolbarIcon, Bitmap toolbarIconDarkMode) => SetCommand(_funcItems.Items.Count, commandName, functionPointer, new ShortcutKey(), false, toolbarIcon, toolbarIconDarkMode);
 
     /// <summary>
-    /// Adds a command to the menu. You should call this method in PluginInit.
+    /// Adds a command to the menu.
     /// </summary>
     /// <param name="commandName">The name of of the command or "---" for a horizontal line.</param>
     /// <param name="functionPointer">The function that should be called.</param>
@@ -95,7 +96,7 @@ internal class PluginBase
     /// </param>
     internal static void AddCommand(string commandName, NppFuncItemDelegate functionPointer, ShortcutKey shortcut) => SetCommand(_funcItems.Items.Count, commandName, functionPointer, shortcut, false);
     /// <summary>
-    /// Adds a command to the menu. You should call this method in PluginInit.
+    /// Adds a command to the menu.
     /// </summary>
     /// <param name="commandName">The name of of the command or "---" for a horizontal line.</param>
     /// <param name="functionPointer">The function that should be called.</param>
@@ -109,7 +110,7 @@ internal class PluginBase
     /// </param>
     internal static void AddCommand(string commandName, NppFuncItemDelegate functionPointer, ShortcutKey shortcut, Bitmap toolbarIcon) => SetCommand(_funcItems.Items.Count, commandName, functionPointer, shortcut, false, toolbarIcon);
     /// <summary>
-    /// Adds a command to the menu. You should call this method in PluginInit.
+    /// Adds a command to the menu.
     /// </summary>
     /// <param name="commandName">The name of of the command or "---" for a horizontal line.</param>
     /// <param name="functionPointer">The function that should be called.</param>
@@ -124,7 +125,7 @@ internal class PluginBase
     internal static void AddCommand(string commandName, NppFuncItemDelegate functionPointer, ShortcutKey shortcut, Bitmap toolbarIcon, Bitmap toolbarIconDarkMode) => SetCommand(_funcItems.Items.Count, commandName, functionPointer, shortcut, false, toolbarIcon, toolbarIconDarkMode);
 
     /// <summary>
-    /// Adds a command to the menu. You should call this method in PluginInit.
+    /// Adds a command to the menu.
     /// </summary>
     /// <param name="commandName">The name of of the command or "---" for a horizontal line.</param>
     /// <param name="functionPointer">The function that should be called.</param>
@@ -139,7 +140,7 @@ internal class PluginBase
     internal static void AddCommand(string commandName, NppFuncItemDelegate functionPointer, bool checkOnInit) => SetCommand(_funcItems.Items.Count, commandName, functionPointer, new ShortcutKey(), checkOnInit);
 
     /// <summary>
-    /// Adds a command to the menu. You should call this method in PluginInit.
+    /// Adds a command to the menu.
     /// </summary>
     /// <param name="commandName">The name of of the command or "---" for a horizontal line.</param>
     /// <param name="functionPointer">The function that should be called.</param>
@@ -154,7 +155,7 @@ internal class PluginBase
     internal static void AddCommand(string commandName, NppFuncItemDelegate functionPointer, bool checkOnInit, Bitmap toolbarIcon) => SetCommand(_funcItems.Items.Count, commandName, functionPointer, new ShortcutKey(), checkOnInit, toolbarIcon);
 
     /// <summary>
-    /// Adds a command to the menu. You should call this method in PluginInit.
+    /// Adds a command to the menu.
     /// </summary>
     /// <param name="commandName">The name of of the command or "---" for a horizontal line.</param>
     /// <param name="functionPointer">The function that should be called.</param>
@@ -168,7 +169,7 @@ internal class PluginBase
     internal static void AddCommand(string commandName, NppFuncItemDelegate functionPointer, bool checkOnInit, Bitmap toolbarIcon, Bitmap toolbarIconDarkMode) => SetCommand(_funcItems.Items.Count, commandName, functionPointer, new ShortcutKey(), checkOnInit, toolbarIcon, toolbarIconDarkMode);
 
     /// <summary>
-    /// Adds a command to the menu. You should call this method in PluginInit.
+    /// Adds a command to the menu.
     /// </summary>
     /// <param name="commandName">The name of of the command or "---" for a horizontal line.</param>
     /// <param name="functionPointer">The function that should be called.</param>
@@ -177,7 +178,7 @@ internal class PluginBase
     internal static void AddCommand(string commandName, NppFuncItemDelegate functionPointer, ShortcutKey shortcut, bool checkOnInit) => SetCommand(_funcItems.Items.Count, commandName, functionPointer, shortcut, checkOnInit);
 
     /// <summary>
-    /// Adds a command to the menu. You should call this method in PluginInit.
+    /// Adds a command to the menu.
     /// </summary>
     /// <param name="commandName">The name of of the command or "---" for a horizontal line.</param>
     /// <param name="functionPointer">The function that should be called.</param>
@@ -189,7 +190,7 @@ internal class PluginBase
     internal static void AddCommand(string commandName, NppFuncItemDelegate functionPointer, ShortcutKey shortcut, bool checkOnInit, Bitmap toolbarIcon) => SetCommand(_funcItems.Items.Count, commandName, functionPointer, shortcut, checkOnInit, toolbarIcon);
 
     /// <summary>
-    /// Adds a command to the menu. You should call this method in PluginInit.
+    /// Adds a command to the menu.
     /// </summary>
     /// <param name="commandName">The name of of the command or "---" for a horizontal line.</param>
     /// <param name="functionPointer">The function that should be called.</param>
@@ -205,12 +206,9 @@ internal class PluginBase
 
     internal static void AddMenuSeperator() => AddCommand("---", null!);
 
-
-
-
     public static void SetToolbar()
     {
-        foreach (KeyValuePair<int, (Bitmap bmp, Bitmap? bmpDarkMode)> tbIcon in tbIcons)
+        foreach (var tbIcon in tbIcons)
         {
             if (tbIcon.Value.bmpDarkMode == null)
                 Plugin.NppGateway.SetToolbarIcon(_funcItems.Items[tbIcon.Key]._cmdID, tbIcon.Value.bmp);
@@ -219,18 +217,19 @@ internal class PluginBase
         }
     }
 
-    internal static nint GetCurrentScintillaHandle()
+    internal static nint GetCurrentScintilla()
     {
         _ = Win32.SendMessage(nppData._nppHandle, (uint)NppMsg.NPPM_GETCURRENTSCINTILLA, 0, out int curScintilla);
         return curScintilla == 0 ? nppData._scintillaMainHandle : nppData._scintillaSecondHandle;
     }
 
-    public static ScintillaGateway GetCurrentScintilla() => new(GetCurrentScintillaHandle());
+    private static readonly Func<IScintillaGateway> gatewayFactory = () => new ScintillaGateway(GetCurrentScintilla());
 
+    public static Func<IScintillaGateway> GetGatewayFactory() => gatewayFactory;
     internal static void CleanUp()
     {
         _funcItems.Dispose();
-        foreach (KeyValuePair<int, (Bitmap bmp, Bitmap? bmpDarkMode)> tbIcon in tbIcons)
+        foreach (var tbIcon in tbIcons)
         {
             tbIcon.Value.bmp.Dispose();
             tbIcon.Value.bmpDarkMode?.Dispose();

@@ -7,6 +7,7 @@
 
 namespace CompressedFileViewer.PluginInfrastructure;
 
+[System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1069:Enumerationswerte dürfen nicht dupliziert werden", Justification = "<Ausstehend>")]
 public enum NppMenuCmd : uint
 {
     IDM = 40000,
@@ -355,10 +356,10 @@ public enum NppMenuCmd : uint
     IDM_LANG_POWERSHELL = IDM_LANG + 53,
     IDM_LANG_R = IDM_LANG + 54,
     IDM_LANG_JSP = IDM_LANG + 55,
-    IDM_LANG_EXTERNAL = IDM_LANG + 65,
-    IDM_LANG_EXTERNAL_LIMIT = IDM_LANG + 79,
-    IDM_LANG_USER = IDM_LANG + 80,     //46080
-    IDM_LANG_USER_LIMIT = IDM_LANG + 110,    //46110
+    IDM_LANG_EXTERNAL = IDM_LANG + 165,
+    IDM_LANG_EXTERNAL_LIMIT = IDM_LANG + 179,
+    IDM_LANG_USER = IDM_LANG + 180,     //46180
+    IDM_LANG_USER_LIMIT = IDM_LANG + 210,    //46210
 
     IDM_ABOUT = IDM + 7000,
     IDM_HOMESWEETHOME = IDM_ABOUT + 1,

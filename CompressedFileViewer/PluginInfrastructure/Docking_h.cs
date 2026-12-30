@@ -16,7 +16,10 @@
 using System.Runtime.InteropServices;
 
 namespace CompressedFileViewer.PluginInfrastructure;
+
+
 [Flags]
+[System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1069:Enumerationswerte dürfen nicht dupliziert werden", Justification = "<Ausstehend>")]
 public enum NppTbMsg : uint
 {
     // styles for containers
@@ -61,14 +64,10 @@ public struct NppTbData
 }
 
 [StructLayout(LayoutKind.Sequential)]
-public struct RECT
+public struct RECT(int left, int top, int right, int bottom)
 {
-    public RECT(int left, int top, int right, int bottom)
-    {
-        Left = left; Top = top; Right = right; Bottom = bottom;
-    }
-    public int Left;
-    public int Top;
-    public int Right;
-    public int Bottom;
+    public int Left = left;
+    public int Top = top;
+    public int Right = right;
+    public int Bottom = bottom;
 }

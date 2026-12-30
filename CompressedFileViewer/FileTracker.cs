@@ -11,10 +11,6 @@ public class FileTracker
     private readonly Dictionary<IntPtr, CompressionSettings> compressions = [];
 
 
-    public void Include(IntPtr id, StringBuilder path, Encoding encoding, CompressionSettings compressor) => Include(id, path.ToString(), encoding, compressor);
-
-    public void Exclude(IntPtr id, StringBuilder path) => Exclude(id, path.ToString());
-
     public void Include(IntPtr id, string path, Encoding encoding, CompressionSettings compressor)
     {
         _ = excludedFiles.Remove(id);

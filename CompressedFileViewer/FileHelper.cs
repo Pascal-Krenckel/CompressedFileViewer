@@ -14,8 +14,8 @@ internal class FileHelper
 
     public static void OpenFile(ScNotification notification)
     {
-        StringBuilder path = NppGateway.GetFullPathFromBufferId(notification.Header.IdFrom);
-        CompressionSettings? sourceCompression = Preferences.GetCompressionBySuffix(NppGateway.GetFullPathFromBufferId(notification.Header.IdFrom));
+        string path = NppGateway.GetFilePath(notification.Header.IdFrom);
+        CompressionSettings? sourceCompression = Preferences.GetCompressionBySuffix(NppGateway.GetFilePath(notification.Header.IdFrom));
         using MemoryStream gzContentStream = CompressionHelper.GetContentStream(notification, path);
         Logging.LogTree logEntry = new($"File opened: {path}");
         if (sourceCompression != null)
@@ -62,7 +62,7 @@ internal class FileHelper
 
     public static void BeforeSave(ScNotification notification)
     {
-        StringBuilder path = NppGateway.GetFullPathFromBufferId(notification.Header.IdFrom);
+        string path = NppGateway.GetFilePath(notification.Header.IdFrom);
         ScintillaGateway scintillaGateway = Plugin.ScintillaGateway;
         CompressionSettings? compr = GetFileCompression(notification.Header.IdFrom);
 
@@ -89,7 +89,7 @@ internal class FileHelper
 
     private static CompressionSettings? GetFileCompression(IntPtr idFrom)
     {
-        StringBuilder path = NppGateway.GetFullPathFromBufferId(idFrom);
+        string path = NppGateway.GetFilePath(idFrom);
 
 
         if (FileTracker.IsExcluded(idFrom))
@@ -100,14 +100,14 @@ internal class FileHelper
 
         // either suffix or included:
         CompressionSettings? compr = FileTracker.GetCompressor(idFrom);
-        compr ??= Preferences.GetCompressionBySuffix(NppGateway.GetFullPathFromBufferId(idFrom));
+        compr ??= Preferences.GetCompressionBySuffix(NppGateway.GetFilePath(idFrom));
 
         return compr;
     }
 
     private static CompressionSettings? ShouldBeCompressed(ScNotification notification)
     {
-        string newPath = NppGateway.GetFullPathFromBufferId(notification.Header.IdFrom).ToString();
+        string newPath = NppGateway.GetFilePath(notification.Header.IdFrom);
 
         // no path change -> file tracked
         string? oldPath = FileTracker.GetStoredPath(notification.Header.IdFrom);
@@ -150,7 +150,7 @@ internal class FileHelper
     public static void FileSaved(ScNotification notification)
     {
         ScintillaGateway scintillaGateway = Plugin.ScintillaGateway;
-        StringBuilder path = NppGateway.GetFullPathFromBufferId(notification.Header.IdFrom);
+        string path = NppGateway.GetFilePath(notification.Header.IdFrom);
         CompressionSettings? targetCompression = ShouldBeCompressed(notification);
         CompressionSettings? oldCompressed = compressionBeforeSave.TryGetValue(notification.Header.IdFrom, out CompressionSettings? value) ? value : null;
 

@@ -7,12 +7,10 @@ using System.Text;
 namespace CompressedFileViewer;
 public static class CompressionHelper
 {
-    internal static MemoryStream GetContentStream(ScNotification notification, StringBuilder path) => GetContentStream(notification.Header.IdFrom, path.ToString());
-
     private static MemoryStream GetContentStream(IntPtr idFrom, string path)
     {
         Plugin.NppGateway.SwitchToFile(path, idFrom);
-        ScintillaGateway scintilla = PluginBase.GetCurrentScintilla();
+        ScintillaGateway scintilla = Plugin.ScintillaGateway;
         int data_length = scintilla.GetLength();
         if (data_length <= 0)
             return new MemoryStream();
@@ -30,7 +28,7 @@ public static class CompressionHelper
 
     internal static MemoryStream GetCurrentContentStream()
     {
-        ScintillaGateway scintilla = PluginBase.GetCurrentScintilla();
+        ScintillaGateway scintilla = Plugin.ScintillaGateway;
         int data_length = scintilla.GetLength();
         if (data_length <= 0)
             return new MemoryStream();
@@ -62,7 +60,7 @@ public static class CompressionHelper
 
     internal static Encoding SetDecodedText(MemoryStream decodedContentStream)
     {
-        ScintillaGateway scintillaGateway = PluginBase.GetCurrentScintilla();
+        ScintillaGateway scintillaGateway = Plugin.ScintillaGateway;
 
         //var encoding = nppGateway.GetBufferEncoding(nppGateway.GetCurrentBufferId());
 
@@ -104,14 +102,14 @@ public static class CompressionHelper
 
     internal static void SetEncodedText(MemoryStream encodedContentStream)
     {
-        ScintillaGateway scintillaGateway = PluginBase.GetCurrentScintilla();
+        ScintillaGateway scintillaGateway = Plugin.ScintillaGateway;
         scintillaGateway.ClearAll();
         scintillaGateway.AddText(encodedContentStream.GetBuffer().AsSpan(0, (int)encodedContentStream.Length));
     }
 
     internal static MemoryStream Encode(Stream stream, Encoding dstEncoding, CompressionSettings compression)
     {
-        ScintillaGateway scintillaGateway = PluginBase.GetCurrentScintilla();
+        ScintillaGateway scintillaGateway = Plugin.ScintillaGateway;
         MemoryStream encodedStream = new();
         using Stream compressionStream = compression.GetCompressionStream(encodedStream);
 
@@ -137,7 +135,7 @@ public static class CompressionHelper
     internal static Encoding ResetEncoding()
     {
         NotepadPPGateway gateway = new();
-        ScintillaGateway scintillaGateway = PluginBase.GetCurrentScintilla();
+        ScintillaGateway scintillaGateway = Plugin.ScintillaGateway;
         nint bufferID = gateway.GetCurrentBufferId();
         long nppEnc = gateway.GetBufferEncoding(bufferID);
         Encoding encoding = ToEncoding((NppEncoding)nppEnc);
@@ -150,14 +148,14 @@ public static class CompressionHelper
         if (null == compressor)
         {
             NppEncoding enc = CompressionHelper.ToNppEncoding(fileTracker.GetEncoding(bufferId) ?? new UTF8Encoding(false));
-            fileTracker.Exclude(bufferId, Plugin.NppGateway.GetFullPathFromBufferId(bufferId));
+            fileTracker.Exclude(bufferId, Plugin.NppGateway.GetFilePath(bufferId));
             Plugin.NppGateway.SendMenuEncoding(enc);
             Plugin.NppGateway.MakeCurrentBufferDirty();
         }
         else
         {
             Encoding encoding = fileTracker.GetEncoding(bufferId) ?? CompressionHelper.ResetEncoding();
-            fileTracker.Include(bufferId, Plugin.NppGateway.GetFullPathFromBufferId(bufferId), encoding, compressor);
+            fileTracker.Include(bufferId, Plugin.NppGateway.GetFilePath(bufferId), encoding, compressor);
             Plugin.NppGateway.MakeCurrentBufferDirty();
         }
     }
@@ -174,7 +172,7 @@ public static class CompressionHelper
             Encoding encoding = CompressionHelper.SetDecodedText(decodedContentStream);
 
             Plugin.NppGateway.SendMenuEncoding(NppEncoding.UTF8);
-            ScintillaGateway scintilla = PluginBase.GetCurrentScintilla();
+            ScintillaGateway scintilla = Plugin.ScintillaGateway;
             scintilla.GotoPos(new Position(0));
             scintilla.EmptyUndoBuffer();
             scintilla.SetSavePoint();
